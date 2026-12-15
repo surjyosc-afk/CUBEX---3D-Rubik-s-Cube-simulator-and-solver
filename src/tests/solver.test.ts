@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { applyMoves } from '../engine/cube/CubeMoves';
+import { generateScrambleSequence } from '../engine/cube/CubeNotation';
+import { cloneCubeState, createSolvedCubeState, isCubeStateSolved } from '../engine/cube/CubeState';
+import { solveCubeStateSync, verifySolution } from '../engine/solver/SolverAdapter';
+
+describe('SolverAdapter - Kociemba Two-Phase Solver', () => {
+  it('returns empty solution for an already solved cube', () => {
+    const solved = createSolvedCubeState();
+    const result = solveCubeStateSync(solved);
+    expect(result.moves).toHaveLength(0);
+    expect(verifySolution(solved, result.moves)).toBe(true);
+  });
+
+  it('solves a one-move scramble independently', () => {
+    const scrambled = applyMoves(createSolvedCubeState(), ['R']);
+    const result = solveCubeStateSync(scrambled);
+    expect(result.moves.length).toBeGreaterThanOrEqual(1);
+    const after = applyMoves(cloneCubeState(scrambled), result.moves);
+    expect(isCubeStateSolved(after)).toBe(true);
+  });
+
+  it('solves manually constructed multi-move states without scramble history', () => {
+    const scrambled = applyMoves(
+      createSolvedCubeState(),
+      "F R U' R' U' R U R' F' R U R' U' R' F R F'"
+    );
+    const result = solveCubeStateSync(scrambled);
+    expect(result.moves.length).toBeGreaterThan(0);
+    expect(result.moves.length).toBeLessThanOrEqual(22);
+    const after = applyMoves(cloneCubeState(scrambled), result.moves);
+    expect(isCubeStateSolved(after)).toBe(true);
+  });
+
+  it('solves 20-move and 30-move random scrambles independently and verifies each', () => {
+    for (const length of [20, 30]) {
+      for (let trial = 0; trial < 3; trial++) {
+        const scramble = generateScrambleSequence(length);
+        const state = applyMoves(createSolvedCubeState(), scramble);
+        const result = solveCubeStateSync(state);
+        expect(result.moves.length).toBeLessThanOrEqual(22);
+        const solved = applyMoves(cloneCubeState(state), result.moves);
+        expect(isCubeStateSolved(solved)).toBe(true);
+      }
+    }
+  });
+
+  it('rejects impossible cube states before solving', () => {
+    const invalid = cloneCubeState(createSolvedCubeState());
+    (invalid.co as number[])[0] = 2;
+    expect(() => solveCubeStateSync(invalid)).toThrow(/Invalid cube state/);
+  });
+});

@@ -1,0 +1,263 @@
+import type { Move } from '../../utils/constants';
+import type { CubeState } from '../cube/CubeState';
+import { validateCubeState } from '../cube/CubeValidator';
+import { solveCubeStateSync, verifySolution } from './SolverAdapter';
+import type { WorkerPhase, WorkerResponseMessage } from '../../workers/solver.worker';
+
+export type SolverStageLabel =
+  | 'Idle'
+  | 'Preparing cube'
+  | 'Validating cube'
+  | 'Initializing solver tables'
+  | 'Calculating solution'
+  | 'Verifying solution'
+  | 'Ready to solve'
+  | 'Cancelled'
+  | 'Error';
+
+const PHASE_LABELS: Record<WorkerPhase, SolverStageLabel> = {
+  preparing: 'Preparing cube',
+  validating: 'Validating cube',
+  initializing_tables: 'Initializing solver tables',
+  calculating: 'Calculating solution',
+  verifying: 'Verifying solution',
+};
+
+export interface SolveRequestOptions {
+  state: CubeState;
+  cubeVersion: number;
+  onStatus?: (label: SolverStageLabel) => void;
+}
+
+export interface SolveResponse {
+  moves: Move[];
+  cubeVersion: number;
+  durationMs: number;
+}
+
+interface PendingRequest {
+  requestId: number;
+  cubeVersion: number;
+  cancelled: boolean;
+  onStatus?: (label: SolverStageLabel) => void;
+  resolve: (result: SolveResponse) => void;
+  reject: (err: Error) => void;
+}
+
+export class SolverCancelledError extends Error {
+  constructor(message = 'Solver request cancelled') {
+    super(message);
+    this.name = 'SolverCancelledError';
+  }
+}
+
+export class SolverWorkerClient {
+  private worker: Worker | null = null;
+  private nextRequestId = 1;
+  private pending = new Map<number, PendingRequest>();
+  private initPromise: Promise<void> | null = null;
+  private initCallbacks = new Map<number, { resolve: () => void; reject: (e: Error) => void }>();
+
+  private getWorker(): Worker | null {
+    if (typeof Worker === 'undefined') return null;
+    if (!this.worker) {
+      this.worker = new Worker(new URL('../../workers/solver.worker.ts', import.meta.url), {
+        type: 'module',
+      });
+      this.worker.onmessage = (event: MessageEvent<WorkerResponseMessage>) => {
+        this.handleMessage(event.data);
+      };
+      this.worker.onerror = (event) => {
+        const err = new Error(event.message || 'Solver Web Worker crashed');
+        for (const [, cb] of this.initCallbacks) {
+          cb.reject(err);
+        }
+        this.initCallbacks.clear();
+        for (const [, req] of this.pending) {
+          if (!req.cancelled) req.reject(err);
+        }
+        this.pending.clear();
+        this.worker?.terminate();
+        this.worker = null;
+        this.initPromise = null;
+      };
+    }
+    return this.worker;
+  }
+
+  private handleMessage(msg: WorkerResponseMessage): void {
+    if (msg.type === 'INIT_DONE') {
+      const cb = this.initCallbacks.get(msg.requestId);
+      if (cb) {
+        this.initCallbacks.delete(msg.requestId);
+        cb.resolve();
+      }
+      return;
+    }
+
+    const req = this.pending.get(msg.requestId);
+    if (!req) return;
+
+    if (req.cancelled) {
+      if (msg.type === 'SOLVE_DONE' || msg.type === 'ERROR') {
+        this.pending.delete(msg.requestId);
+      }
+      return;
+    }
+
+    if (msg.type === 'PROGRESS') {
+      req.onStatus?.(PHASE_LABELS[msg.phase]);
+      return;
+    }
+
+    if (msg.type === 'SOLVE_DONE') {
+      this.pending.delete(msg.requestId);
+      req.resolve({
+        moves: msg.moves as Move[],
+        cubeVersion: msg.cubeVersion,
+        durationMs: msg.durationMs,
+      });
+      return;
+    }
+
+    if (msg.type === 'ERROR') {
+      this.pending.delete(msg.requestId);
+      const initCb = this.initCallbacks.get(msg.requestId);
+      if (initCb) {
+        this.initCallbacks.delete(msg.requestId);
+        initCb.reject(new Error(msg.error));
+      } else {
+        req.reject(new Error(msg.error));
+      }
+    }
+  }
+
+  public warmup(): Promise<void> {
+    if (this.initPromise) return this.initPromise;
+    const worker = this.getWorker();
+    if (!worker) {
+      return Promise.resolve();
+    }
+
+    this.initPromise = new Promise<void>((resolve, reject) => {
+      const requestId = this.nextRequestId++;
+      this.initCallbacks.set(requestId, { resolve, reject });
+      worker.postMessage({ type: 'INIT', requestId });
+    });
+
+    return this.initPromise;
+  }
+
+  public solve(options: SolveRequestOptions): {
+    requestId: number;
+    promise: Promise<SolveResponse>;
+    cancel: () => void;
+  } {
+    const requestId = this.nextRequestId++;
+    const { state, cubeVersion, onStatus } = options;
+
+    onStatus?.('Validating cube');
+    const validation = validateCubeState(state);
+    if (!validation.valid) {
+      return {
+        requestId,
+        cancel: () => {},
+        promise: Promise.reject(new Error(`Invalid cube state: ${validation.errors.join('; ')}`)),
+      };
+    }
+
+    const worker = this.getWorker();
+
+    if (!worker) {
+      // Fallback for non-Worker test environments
+      let cancelled = false;
+      const promise = new Promise<SolveResponse>((resolve, reject) => {
+        queueMicrotask(() => {
+          if (cancelled) {
+            reject(new SolverCancelledError());
+            return;
+          }
+          try {
+            onStatus?.('Calculating solution');
+            const res = solveCubeStateSync(state);
+            onStatus?.('Verifying solution');
+            if (!verifySolution(state, res.moves)) {
+              throw new Error('Solution verification failed');
+            }
+            if (cancelled) {
+              reject(new SolverCancelledError());
+              return;
+            }
+            onStatus?.('Ready to solve');
+            resolve({ moves: res.moves, cubeVersion, durationMs: res.durationMs });
+          } catch (err) {
+            reject(err instanceof Error ? err : new Error('Solver error'));
+          }
+        });
+      });
+
+      return {
+        requestId,
+        cancel: () => {
+          cancelled = true;
+        },
+        promise,
+      };
+    }
+
+    let reqObj: PendingRequest;
+    const promise = new Promise<SolveResponse>((resolve, reject) => {
+      reqObj = {
+        requestId,
+        cubeVersion,
+        cancelled: false,
+        onStatus,
+        resolve: (res) => {
+          // Double-check verification on main thread as well
+          onStatus?.('Verifying solution');
+          if (!verifySolution(state, res.moves)) {
+            reject(new Error('Main-thread verification failed for worker solution.'));
+            return;
+          }
+          onStatus?.('Ready to solve');
+          resolve(res);
+        },
+        reject,
+      };
+      this.pending.set(requestId, reqObj);
+      worker.postMessage({
+        type: 'SOLVE',
+        requestId,
+        cubeVersion,
+        state,
+      });
+    });
+
+    return {
+      requestId,
+      cancel: () => {
+        const entry = this.pending.get(requestId);
+        if (entry && !entry.cancelled) {
+          entry.cancelled = true;
+          this.pending.delete(requestId);
+          entry.onStatus?.('Cancelled');
+          entry.reject(new SolverCancelledError());
+        }
+      },
+      promise,
+    };
+  }
+
+  public cancelAll(): void {
+    for (const [id, req] of this.pending) {
+      if (!req.cancelled) {
+        req.cancelled = true;
+        this.pending.delete(id);
+        req.onStatus?.('Cancelled');
+        req.reject(new SolverCancelledError());
+      }
+    }
+  }
+}
+
+export const solverWorkerClient = new SolverWorkerClient();

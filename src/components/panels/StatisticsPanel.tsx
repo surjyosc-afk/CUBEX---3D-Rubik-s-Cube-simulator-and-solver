@@ -1,0 +1,113 @@
+import React, { useEffect, useState } from 'react';
+import { BarChart3, RotateCcw, X } from 'lucide-react';
+import { formatDurationMs, formatDurationPrecise } from '../../utils/helpers';
+import { useSettingsStore } from '../../store/settingsStore';
+
+interface StatisticsPanelProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ open, onClose }) => {
+  const statistics = useSettingsStore((s) => s.statistics);
+  const sessionStartedAt = useSettingsStore((s) => s.sessionStartedAt);
+  const resetStatistics = useSettingsStore((s) => s.resetStatistics);
+
+  const [sessionDurationMs, setSessionDurationMs] = useState(
+    () => Date.now() - sessionStartedAt
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    setSessionDurationMs(Date.now() - sessionStartedAt);
+    const id = setInterval(() => {
+      setSessionDurationMs(Date.now() - sessionStartedAt);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [open, sessionStartedAt]);
+
+  if (!open) return null;
+
+  const avgSolveTimeMs =
+    statistics.completedSolves > 0
+      ? statistics.totalSolvingTimeMs / statistics.completedSolves
+      : null;
+
+  const items = [
+    { label: 'Total Scrambles', value: String(statistics.totalScrambles) },
+    { label: 'Total Manual Moves', value: String(statistics.totalManualMoves) },
+    { label: 'Total Solver Moves', value: String(statistics.totalSolverMoves) },
+    { label: 'Completed Solves', value: String(statistics.completedSolves) },
+    {
+      label: 'Average Solving Time',
+      value: avgSolveTimeMs !== null ? formatDurationPrecise(avgSolveTimeMs) : '—',
+    },
+    {
+      label: 'Best Solving Time',
+      value:
+        statistics.bestSolvingTimeMs !== null
+          ? formatDurationPrecise(statistics.bestSolvingTimeMs)
+          : '—',
+    },
+    { label: 'Current Session Duration', value: formatDurationMs(sessionDurationMs) },
+  ];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Session Statistics"
+    >
+      <div className="w-full max-w-md rounded-2xl bg-zinc-900 border border-white/10 shadow-2xl overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-emerald-400" />
+            <h2 className="text-sm font-semibold text-white">Session Statistics</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
+            aria-label="Close statistics"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 grid grid-cols-2 gap-3">
+          {items.map((item, idx) => (
+            <div
+              key={item.label}
+              className={`rounded-xl bg-zinc-950/80 border border-white/[0.06] p-3 ${
+                idx === items.length - 1 ? 'col-span-2' : ''
+              }`}
+            >
+              <div className="text-[11px] text-zinc-400">{item.label}</div>
+              <div className="text-lg font-mono font-bold text-white mt-0.5">{item.value}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex items-center justify-between px-5 py-3.5 border-t border-white/[0.08] bg-zinc-950/40">
+          <button
+            type="button"
+            onClick={resetStatistics}
+            className="h-8 px-3 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-xs font-medium text-rose-300 flex items-center gap-1.5 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset Statistics</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-8 px-4 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold cursor-pointer"
+          >
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
