@@ -7,6 +7,7 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { CubeCamera, DEFAULT_CAMERA_POSITION } from './CubeCamera';
 import { useFaceInteraction } from './FaceInteraction';
 import { RubiksCube } from './RubiksCube';
+import { LoadingScreen } from '../layout/LoadingScreen';
 
 const CubeSceneContent: React.FC = () => {
   const [isDraggingFace, setIsDraggingFace] = useState(false);
@@ -68,6 +69,7 @@ const CubeSceneContent: React.FC = () => {
 
 export const CubeScene: React.FC = () => {
   const resetCamera = useCubeStore((s) => s.resetCamera);
+  const [sceneReady, setSceneReady] = useState(false);
 
   const handleDoubleClick = useCallback(() => {
     resetCamera();
@@ -75,15 +77,21 @@ export const CubeScene: React.FC = () => {
 
   return (
     <div
-      className="relative w-full h-full min-h-[340px] select-none touch-none rounded-2xl overflow-hidden bg-[#0b0c10] border border-white/[0.08]"
+      className="relative w-full h-full min-h-[260px] select-none touch-none rounded-2xl overflow-hidden bg-[#0b0c10] border border-white/[0.08]"
       onDoubleClick={handleDoubleClick}
       aria-label="Interactive 3D Rubik's Cube viewport"
     >
+      {!sceneReady && (
+        <div className="absolute inset-0 z-10">
+          <LoadingScreen message="Initializing WebGL 3D Cube..." />
+        </div>
+      )}
       <Canvas
         shadows
         dpr={[1, 2]}
         camera={{ position: DEFAULT_CAMERA_POSITION, fov: 38, near: 0.1, far: 100 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
+        onCreated={() => setSceneReady(true)}
       >
         <CubeSceneContent />
       </Canvas>

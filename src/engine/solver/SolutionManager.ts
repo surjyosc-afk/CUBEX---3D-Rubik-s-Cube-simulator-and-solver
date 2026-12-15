@@ -4,7 +4,21 @@ import {
   type Move,
   type SpeedMultiplier,
 } from '../../utils/constants';
+import { applyMoves } from '../cube/CubeMoves';
 import { parseMove } from '../cube/CubeNotation';
+import { cloneCubeState, isCubeStateSolved, type CubeState } from '../cube/CubeState';
+import { validateCubeState } from '../cube/CubeValidator';
+
+/**
+ * Verifies that applying `moves` to a clone of `state` produces the exact solved state.
+ */
+export function verifySolution(state: CubeState, moves: readonly Move[]): boolean {
+  const validation = validateCubeState(state);
+  if (!validation.valid) return false;
+  const clone = cloneCubeState(state);
+  const result = applyMoves(clone, moves);
+  return isCubeStateSolved(result);
+}
 
 export function getMoveDurationMs(move: Move, speed: SpeedMultiplier): number {
   const { quarterTurns } = parseMove(move);

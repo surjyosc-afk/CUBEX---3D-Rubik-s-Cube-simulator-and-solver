@@ -19,7 +19,7 @@ import {
 import { validateCubeState } from '../engine/cube/CubeValidator';
 import { requestHintForState, type HintRecommendation } from '../engine/hints/HintEngine';
 import { HintScheduler } from '../engine/hints/HintScheduler';
-import { verifySolution } from '../engine/solver/SolverAdapter';
+import { verifySolution } from '../engine/solver/SolutionManager';
 import {
   SolverCancelledError,
   solverWorkerClient,

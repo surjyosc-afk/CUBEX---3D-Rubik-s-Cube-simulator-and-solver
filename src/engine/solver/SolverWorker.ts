@@ -1,7 +1,7 @@
 import type { Move } from '../../utils/constants';
 import type { CubeState } from '../cube/CubeState';
 import { validateCubeState } from '../cube/CubeValidator';
-import { solveCubeStateSync, verifySolution } from './SolverAdapter';
+import { verifySolution } from './SolutionManager';
 import type { WorkerPhase, WorkerResponseMessage } from '../../workers/solver.worker';
 
 export type SolverStageLabel =
@@ -169,32 +169,25 @@ export class SolverWorkerClient {
     const worker = this.getWorker();
 
     if (!worker) {
-      // Fallback for non-Worker test environments
+      // Fallback for non-Worker test environments (dynamically imported so main bundle stays cubejs-free)
       let cancelled = false;
-      const promise = new Promise<SolveResponse>((resolve, reject) => {
-        queueMicrotask(() => {
-          if (cancelled) {
-            reject(new SolverCancelledError());
-            return;
-          }
-          try {
-            onStatus?.('Calculating solution');
-            const res = solveCubeStateSync(state);
-            onStatus?.('Verifying solution');
-            if (!verifySolution(state, res.moves)) {
-              throw new Error('Solution verification failed');
-            }
-            if (cancelled) {
-              reject(new SolverCancelledError());
-              return;
-            }
-            onStatus?.('Ready to solve');
-            resolve({ moves: res.moves, cubeVersion, durationMs: res.durationMs });
-          } catch (err) {
-            reject(err instanceof Error ? err : new Error('Solver error'));
-          }
-        });
-      });
+      const promise = (async (): Promise<SolveResponse> => {
+        const { solveCubeStateSync } = await import('./SolverAdapter');
+        if (cancelled) {
+          throw new SolverCancelledError();
+        }
+        onStatus?.('Calculating solution');
+        const res = solveCubeStateSync(state);
+        onStatus?.('Verifying solution');
+        if (!verifySolution(state, res.moves)) {
+          throw new Error('Solution verification failed');
+        }
+        if (cancelled) {
+          throw new SolverCancelledError();
+        }
+        onStatus?.('Ready to solve');
+        return { moves: res.moves, cubeVersion, durationMs: res.durationMs };
+      })();
 
       return {
         requestId,

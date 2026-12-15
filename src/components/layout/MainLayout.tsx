@@ -1,4 +1,4 @@
-import React, { Component, type ErrorInfo, type ReactNode, useState } from 'react';
+import React, { Component, type ErrorInfo, type ReactNode, Suspense, lazy, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
 import { useCubeStore } from '../../store/cubeStore';
 import { CameraControls } from '../controls/CameraControls';
@@ -12,9 +12,12 @@ import { QuickGuidePanel } from '../panels/QuickGuidePanel';
 import { SettingsPanel } from '../panels/SettingsPanel';
 import { SolutionPanel } from '../panels/SolutionPanel';
 import { StatisticsPanel } from '../panels/StatisticsPanel';
-import { TutorialPanel } from '../panels/TutorialPanel';
 import { Footer } from './Footer';
 import { Header } from './Header';
+
+const TutorialPanel = lazy(() =>
+  import('../panels/TutorialPanel').then((m) => ({ default: m.TutorialPanel }))
+);
 
 class SceneErrorBoundary extends Component<
   { children: ReactNode },
@@ -58,7 +61,7 @@ export const MainLayout: React.FC = () => {
   const resetCube = useCubeStore((s) => s.resetCube);
 
   return (
-    <div className="min-h-screen lg:h-screen bg-[#09090b] text-zinc-100 flex flex-col">
+    <div className="min-h-[100dvh] lg:h-[100dvh] bg-[#09090b] text-zinc-100 flex flex-col">
       <Header
         onOpenStats={() => setStatsOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -83,9 +86,9 @@ export const MainLayout: React.FC = () => {
       )}
 
       {/* Main Responsive Workspace */}
-      <main className="flex-1 min-h-0 p-3 lg:p-4 flex flex-col gap-3 overflow-y-auto lg:overflow-hidden">
+      <main className="flex-1 min-h-0 p-2.5 sm:p-3 lg:p-4 flex flex-col gap-3 overflow-y-auto lg:overflow-hidden">
         {/* Desktop 3-Column / Tablet 2-Column / Mobile Stacked */}
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[310px_1fr_310px] gap-3">
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[296px_1fr_304px] xl:grid-cols-[316px_1fr_320px] gap-3">
           {/* LEFT PANEL — Manipulation (Desktop) */}
           <aside
             className={`hidden lg:flex flex-col rounded-2xl bg-zinc-900/70 backdrop-blur-md border border-white/[0.08] overflow-hidden ${
@@ -120,7 +123,7 @@ export const MainLayout: React.FC = () => {
 
           {/* CENTER STAGE — 3D Cube Viewport + Bottom Solver Dock */}
           <div className="flex flex-col gap-3 min-h-0">
-            <div className="relative h-[340px] sm:h-[420px] lg:h-auto lg:flex-1 lg:min-h-0">
+            <div className="relative h-[min(46dvh,360px)] sm:h-[400px] md:h-[450px] lg:h-auto lg:flex-1 lg:min-h-0">
               <SceneErrorBoundary>
                 <CubeScene />
               </SceneErrorBoundary>
@@ -212,7 +215,11 @@ export const MainLayout: React.FC = () => {
 
       <StatisticsPanel open={statsOpen} onClose={() => setStatsOpen(false)} />
       <SettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <TutorialPanel open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
+      {tutorialOpen && (
+        <Suspense fallback={null}>
+          <TutorialPanel open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 };

@@ -90,7 +90,7 @@ describe('CUBEX UI Integration Tests', () => {
     expect(useCubeStore.getState().activeAnimation).toBeNull();
   });
 
-  it('switches speed options and opens Statistics, Settings, and Tutorial modals', () => {
+  it('switches speed options and opens Statistics, Settings, and Tutorial modals', async () => {
     render(React.createElement(TestAppShell));
 
     fireEvent.click(screen.getByRole('button', { name: '2x' }));
@@ -105,6 +105,8 @@ describe('CUBEX UI Integration Tests', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
     fireEvent.click(screen.getByRole('button', { name: /How to Play/i }));
-    expect(screen.getByRole('dialog', { name: 'Interactive CUBEX Tutorial' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('dialog', { name: 'Interactive CUBEX Tutorial' })
+    ).toBeInTheDocument();
   });
 });
