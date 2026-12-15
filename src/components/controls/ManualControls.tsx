@@ -16,9 +16,9 @@ const BEGINNER_FACE_NAMES: Record<Face, string> = {
   R: 'Right',
   F: 'Front',
   B: 'Back',
-  M: 'Mid Vert',
-  E: 'Mid Horiz',
-  S: 'Mid Ring',
+  M: 'Vert',
+  E: 'Horiz',
+  S: 'Ring',
 };
 
 const MOVE_ROWS: readonly { face: Face; moves: readonly [Move, Move, Move] }[] = [

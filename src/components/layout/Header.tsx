@@ -59,11 +59,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenStats, onOpenSettings }) =
   })();
 
   return (
-    <header className="h-14 px-4 lg:px-6 border-b border-white/[0.08] bg-zinc-950/90 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
-      <div className="flex items-center gap-3">
+    <header className="h-14 px-2.5 sm:px-4 lg:px-6 border-b border-white/[0.08] bg-zinc-950/90 backdrop-blur-md flex items-center justify-between gap-2 sm:gap-3 shrink-0">
+      <div className="flex items-center gap-2 min-w-0">
         {/* CUBEX Brand Mark */}
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-zinc-900 border border-white/15 grid grid-cols-3 gap-0.5 p-1.5 shadow-inner">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-zinc-900 border border-white/15 grid grid-cols-3 gap-0.5 p-1 sm:p-1.5 shadow-inner shrink-0">
             <span className="rounded-[2px] bg-[#F8FAFC]" />
             <span className="rounded-[2px] bg-[#EF4444]" />
             <span className="rounded-[2px] bg-[#22C55E]" />
@@ -74,11 +74,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenStats, onOpenSettings }) =
             <span className="rounded-[2px] bg-[#F8FAFC]" />
             <span className="rounded-[2px] bg-[#EF4444]" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <span className="text-sm font-bold tracking-wider text-white">CUBEX</span>
               <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border ${statusBadge.cls}`}
+                className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-mono font-semibold border whitespace-nowrap ${statusBadge.cls}`}
               >
                 {statusBadge.text}
               </span>
@@ -90,7 +90,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenStats, onOpenSettings }) =
         </div>
       </div>
 
-      <nav className="flex items-center gap-1.5" aria-label="Primary navigation">
+      <nav className="flex items-center gap-0.5 sm:gap-1.5 shrink-0" aria-label="Primary navigation">
         <span className="hidden md:inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-zinc-900 border border-white/10 text-xs font-medium text-white">
           <Box className="w-3.5 h-3.5 text-emerald-400" />
           <span>Simulator</span>
@@ -99,7 +99,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenStats, onOpenSettings }) =
         <button
           type="button"
           onClick={() => setTutorialOpen(true)}
-          className="h-8 px-2.5 sm:px-3 rounded-lg hover:bg-zinc-900 border border-transparent hover:border-white/10 text-xs font-medium text-zinc-300 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
+          aria-label="How to Play"
+          className="h-8 px-2 sm:px-3 rounded-lg hover:bg-zinc-900 border border-transparent hover:border-white/10 text-xs font-medium text-zinc-300 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
         >
           <BookOpen className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">How to Play</span>
@@ -108,7 +109,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenStats, onOpenSettings }) =
         <button
           type="button"
           onClick={onOpenStats}
-          className="h-8 px-2.5 sm:px-3 rounded-lg hover:bg-zinc-900 border border-transparent hover:border-white/10 text-xs font-medium text-zinc-300 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
+          aria-label="Statistics"
+          className="h-8 px-2 sm:px-3 rounded-lg hover:bg-zinc-900 border border-transparent hover:border-white/10 text-xs font-medium text-zinc-300 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
         >
           <BarChart3 className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Statistics</span>
@@ -117,7 +119,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenStats, onOpenSettings }) =
         <button
           type="button"
           onClick={onOpenSettings}
-          className="h-8 px-2.5 sm:px-3 rounded-lg hover:bg-zinc-900 border border-transparent hover:border-white/10 text-xs font-medium text-zinc-300 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
+          aria-label="Settings"
+          className="h-8 px-2 sm:px-3 rounded-lg hover:bg-zinc-900 border border-transparent hover:border-white/10 text-xs font-medium text-zinc-300 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
         >
           <Settings className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Settings</span>
