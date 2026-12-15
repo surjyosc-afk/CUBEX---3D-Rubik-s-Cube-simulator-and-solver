@@ -7,12 +7,15 @@ import { useCubeStore } from '../../store/cubeStore';
 interface DragSession {
   startX: number;
   startY: number;
+  pointerId?: number;
+  minDragPx: number;
   hitFace: OuterFace;
   cubiePos: [number, number, number];
   hitPoint: THREE.Vector3;
 }
 
-const MIN_DRAG_PX = 18;
+const DEFAULT_MIN_DRAG_PX = 18;
+const TOUCH_MIN_DRAG_PX = 14;
 const MIN_ALIGNMENT = 0.52;
 
 const AXIS_TANGENTS: Record<OuterFace, readonly ('x' | 'y' | 'z')[]> = {
@@ -46,7 +49,9 @@ function getLayerFace(axis: 'x' | 'y' | 'z', coord: number): Face {
  * Uses camera-space projection of the face's tangent axes and cross-product torque (N x D).
  */
 export function resolveDragToMove(
-  session: DragSession,
+  session: Pick<DragSession, 'startX' | 'startY' | 'hitFace' | 'cubiePos' | 'hitPoint'> & {
+    minDragPx?: number;
+  },
   clientX: number,
   clientY: number,
   camera: THREE.Camera,
@@ -55,7 +60,7 @@ export function resolveDragToMove(
   const dx = clientX - session.startX;
   const dy = clientY - session.startY;
   const dist = Math.hypot(dx, dy);
-  if (dist < MIN_DRAG_PX) return null;
+  if (dist < (session.minDragPx ?? DEFAULT_MIN_DRAG_PX)) return null;
 
   const dragDir = new THREE.Vector2(dx / dist, dy / dist);
   const originNDC = session.hitPoint.clone().project(camera);
@@ -128,6 +133,9 @@ export function useFaceInteraction(onDraggingChange: (dragging: boolean) => void
         stopPropagation: () => void;
         clientX: number;
         clientY: number;
+        pointerId?: number;
+        pointerType?: string;
+        nativeEvent?: { pointerId?: number; pointerType?: string };
         point: { x: number; y: number; z: number };
       },
       hitFace: OuterFace,
@@ -144,9 +152,13 @@ export function useFaceInteraction(onDraggingChange: (dragging: boolean) => void
       }
 
       e.stopPropagation();
+      const pointerType = e.pointerType ?? e.nativeEvent?.pointerType;
+      const pointerId = e.pointerId ?? e.nativeEvent?.pointerId;
       sessionRef.current = {
         startX: e.clientX,
         startY: e.clientY,
+        pointerId,
+        minDragPx: pointerType === 'touch' ? TOUCH_MIN_DRAG_PX : DEFAULT_MIN_DRAG_PX,
         hitFace,
         cubiePos,
         hitPoint: new THREE.Vector3(e.point.x, e.point.y, e.point.z),
@@ -160,6 +172,7 @@ export function useFaceInteraction(onDraggingChange: (dragging: boolean) => void
     const onPointerMove = (ev: PointerEvent) => {
       const session = sessionRef.current;
       if (!session) return;
+      if (session.pointerId !== undefined && ev.pointerId !== session.pointerId) return;
 
       const move = resolveDragToMove(
         session,
@@ -175,7 +188,10 @@ export function useFaceInteraction(onDraggingChange: (dragging: boolean) => void
       }
     };
 
-    const onPointerUp = () => {
+    const onPointerUp = (ev: PointerEvent) => {
+      const session = sessionRef.current;
+      if (!session) return;
+      if (session.pointerId !== undefined && ev.pointerId !== session.pointerId) return;
       cancelSession();
     };
 

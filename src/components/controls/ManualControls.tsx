@@ -71,7 +71,7 @@ export const ManualControls: React.FC = () => {
       </div>
 
       {/* Beginner-friendly column legend */}
-      <div className="grid grid-cols-[74px_1fr_1fr_1fr] items-center gap-1.5 text-[10px] font-medium text-zinc-400 px-0.5">
+      <div className="grid grid-cols-[66px_1fr_1fr_1fr] sm:grid-cols-[74px_1fr_1fr_1fr] items-center gap-1.5 text-[10px] font-medium text-zinc-400 px-0.5">
         <span>Face</span>
         <span className="text-center" title="90° Clockwise">
           90° CW
@@ -91,7 +91,7 @@ export const ManualControls: React.FC = () => {
           return (
             <div
               key={row.face}
-              className="grid grid-cols-[74px_1fr_1fr_1fr] items-center gap-1.5"
+              className="grid grid-cols-[66px_1fr_1fr_1fr] sm:grid-cols-[74px_1fr_1fr_1fr] items-center gap-1.5"
             >
               <div
                 className="flex items-center gap-1.5 min-w-0"
@@ -151,7 +151,7 @@ export const ManualControls: React.FC = () => {
           return (
             <div
               key={row.face}
-              className="grid grid-cols-[74px_1fr_1fr_1fr] items-center gap-1.5"
+              className="grid grid-cols-[66px_1fr_1fr_1fr] sm:grid-cols-[74px_1fr_1fr_1fr] items-center gap-1.5"
             >
               <div
                 className="flex items-center gap-1.5 min-w-0"
