@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   CheckCircle2,
   Eye,
@@ -12,11 +12,12 @@ import {
 } from 'lucide-react';
 import { FACE_COLORS, FACE_FULL_NAMES } from '../../utils/constants';
 import { formatCountdown } from '../../utils/helpers';
+import { analyzeCubeState } from '../../engine/hints/HintEngine';
 import { useCube } from '../../hooks/useCube';
 import { useHints } from '../../hooks/useHints';
 
 export const HintPanel: React.FC = () => {
-  const { executeManualMove, isAnimating, isScrambling } = useCube();
+  const { cubeState, isAnimating, isScrambling } = useCube();
   const {
     hintMove,
     hintCountdown,
@@ -26,8 +27,14 @@ export const HintPanel: React.FC = () => {
     isCubeSolved,
     isCubeValid,
     requestHintNow,
+    applyCurrentHint,
     triggerHintPreview,
   } = useHints();
+
+  const liveAnalysis = useMemo(
+    () => (isCubeValid ? analyzeCubeState(cubeState) : null),
+    [cubeState, isCubeValid]
+  );
 
   const renderDirectionIcon = () => {
     if (!hintMove) return null;
@@ -60,6 +67,30 @@ export const HintPanel: React.FC = () => {
         )}
       </div>
 
+      {/* Live Full-Cube Analysis Bar when Unsolved */}
+      {isCubeValid && !isCubeSolved && liveAnalysis && (
+        <div className="grid grid-cols-3 gap-1.5 text-center">
+          <div className="rounded-lg bg-zinc-900/80 border border-white/[0.06] py-1.5 px-1">
+            <div className="text-[10px] text-zinc-500">Corners</div>
+            <div className="text-xs font-mono font-semibold text-zinc-200">
+              {liveAnalysis.cornersSolved}/8
+            </div>
+          </div>
+          <div className="rounded-lg bg-zinc-900/80 border border-white/[0.06] py-1.5 px-1">
+            <div className="text-[10px] text-zinc-500">Edges</div>
+            <div className="text-xs font-mono font-semibold text-zinc-200">
+              {liveAnalysis.edgesSolved}/12
+            </div>
+          </div>
+          <div className="rounded-lg bg-zinc-900/80 border border-white/[0.06] py-1.5 px-1">
+            <div className="text-[10px] text-zinc-500">Stickers</div>
+            <div className="text-xs font-mono font-semibold text-zinc-200">
+              {liveAnalysis.stickersMatching}/54
+            </div>
+          </div>
+        </div>
+      )}
+
       {!isCubeValid ? (
         <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 p-3 text-xs text-rose-200">
           Cube state is mathematically invalid. Hints are disabled until a valid state is restored.
@@ -76,7 +107,7 @@ export const HintPanel: React.FC = () => {
       ) : hintStatus === 'calculating' ? (
         <div className="rounded-xl bg-zinc-900/80 border border-white/[0.08] p-4 flex items-center gap-2.5 text-xs text-zinc-300">
           <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
-          <span>Calculating optimal next move via Kociemba...</span>
+          <span>Analyzing entire cube for the shortest optimal path...</span>
         </div>
       ) : hintStatus === 'error' && hintError ? (
         <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 p-3 text-xs text-rose-200">
@@ -87,7 +118,7 @@ export const HintPanel: React.FC = () => {
           <div className="flex items-center justify-between gap-2">
             <div>
               <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-400/90">
-                Next Recommended Move
+                Step 1 of {hintMove.totalMovesToSolve} · Most Efficient Move
               </div>
               <div className="flex items-center gap-2.5 mt-1">
                 <span className="text-2xl font-mono font-bold text-white tracking-tight">
@@ -110,11 +141,41 @@ export const HintPanel: React.FC = () => {
 
           <p className="text-xs text-zinc-300 leading-relaxed">{hintMove.description}</p>
 
-          <div className="grid grid-cols-2 gap-1.5">
+          {/* Full Optimal Hint Path Lookahead */}
+          {hintMove.fullSolution.length > 0 && (
+            <div className="rounded-lg bg-zinc-950/80 border border-white/[0.06] p-2 space-y-1.5">
+              <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                <span className="uppercase tracking-wider font-semibold">
+                  Optimal Solve Path
+                </span>
+                <span className="font-mono text-amber-300">
+                  {hintMove.totalMovesToSolve}{' '}
+                  {hintMove.totalMovesToSolve === 1 ? 'move' : 'moves'} left
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
+                {hintMove.fullSolution.map((mv, i) => (
+                  <span
+                    key={`${i}-${mv}`}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${
+                      i === 0
+                        ? 'bg-amber-400 text-zinc-950 border-amber-300 font-bold'
+                        : 'bg-zinc-900 text-zinc-300 border-white/[0.07]'
+                    }`}
+                  >
+                    {mv}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-[auto_1fr] gap-1.5">
             <button
               type="button"
               onClick={triggerHintPreview}
-              className="h-8 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-medium text-zinc-200 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              title="Highlight face & 3D arrow"
+              className="h-8 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-medium text-zinc-200 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
             >
               <Eye className="w-3.5 h-3.5" />
               <span>Highlight</span>
@@ -123,11 +184,13 @@ export const HintPanel: React.FC = () => {
             <button
               type="button"
               disabled={isAnimating || isScrambling}
-              onClick={() => executeManualMove(hintMove.move)}
-              className="h-8 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-zinc-950 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              onClick={applyCurrentHint}
+              className="h-8 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-zinc-950 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
             >
               <Play className="w-3.5 h-3.5" />
-              <span>Apply Move</span>
+              <span>
+                {hintMove.totalMovesToSolve === 1 ? 'Apply Final Move' : 'Apply & Next Hint'}
+              </span>
             </button>
           </div>
         </div>
@@ -136,7 +199,7 @@ export const HintPanel: React.FC = () => {
           <p className="text-xs text-zinc-400 leading-relaxed">
             {hintStatus === 'paused'
               ? 'Hint timer paused while cube operation is active.'
-              : 'Analyzing your position. A live solver-backed hint will appear automatically when the timer reaches 00:00.'}
+              : 'Analyzing your cube position. A full-cube optimal hint will appear when the timer reaches 00:00.'}
           </p>
           <button
             type="button"
@@ -145,7 +208,7 @@ export const HintPanel: React.FC = () => {
             className="w-full h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 border border-white/10 text-xs font-medium text-zinc-200 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
           >
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>Get Hint Now</span>
+            <span>Analyze Cube &amp; Get Hint</span>
           </button>
         </div>
       )}

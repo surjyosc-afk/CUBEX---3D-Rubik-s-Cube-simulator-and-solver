@@ -12,12 +12,19 @@ describe('SolverAdapter - Kociemba Two-Phase Solver', () => {
     expect(verifySolution(solved, result.moves)).toBe(true);
   });
 
-  it('solves a one-move scramble independently', () => {
-    const scrambled = applyMoves(createSolvedCubeState(), ['R']);
-    const result = solveCubeStateSync(scrambled);
-    expect(result.moves.length).toBeGreaterThanOrEqual(1);
-    const after = applyMoves(cloneCubeState(scrambled), result.moves);
-    expect(isCubeStateSolved(after)).toBe(true);
+  it('solves 1-move, 2-move, and 3-move scrambles with exact shortest optimal paths', () => {
+    const oneMove = applyMoves(createSolvedCubeState(), ['R']);
+    const res1 = solveCubeStateSync(oneMove);
+    expect(res1.moves).toEqual(["R'"]);
+
+    const twoMove = applyMoves(createSolvedCubeState(), ['R', 'U']);
+    const res2 = solveCubeStateSync(twoMove);
+    expect(res2.moves).toEqual(["U'", "R'"]);
+
+    const threeMove = applyMoves(createSolvedCubeState(), ['R', 'U', "F'"]);
+    const res3 = solveCubeStateSync(threeMove);
+    expect(res3.moves).toHaveLength(3);
+    expect(isCubeStateSolved(applyMoves(cloneCubeState(threeMove), res3.moves))).toBe(true);
   });
 
   it('solves manually constructed multi-move states without scramble history', () => {

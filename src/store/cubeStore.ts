@@ -48,6 +48,7 @@ export type HintStatus =
 export interface ActiveQueuedMove extends QueuedMove {
   historyOp?: 'normal' | 'undo' | 'redo' | 'none';
   stepDirection?: 'forward' | 'backward';
+  autoFollowHint?: boolean;
 }
 
 export interface SolveSummary {
@@ -122,6 +123,7 @@ export interface CubeStoreState {
   stepBackward: () => void;
 
   requestHintNow: () => void;
+  applyCurrentHint: () => void;
   syncHintScheduler: () => void;
   triggerHintPreview: () => void;
   clearHintPreview: () => void;
@@ -455,6 +457,10 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
       });
 
       get().syncHintScheduler();
+
+      if (queuedMove.autoFollowHint && !solved && validation.valid) {
+        get().requestHintNow();
+      }
     },
 
     undo: () => {
@@ -913,6 +919,37 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
           stepDirection: 'backward',
         },
       ]);
+    },
+
+    applyCurrentHint: () => {
+      const state = get();
+      if (!state.hintMove || !state.isCubeValid) return;
+      if (
+        state.isAnimating ||
+        state.isScrambling ||
+        state.solverStatus === 'calculating' ||
+        state.solverStatus === 'running'
+      ) {
+        return;
+      }
+
+      const moveToApply = state.hintMove.move;
+      cancelActiveHintRequest();
+
+      const queued: ActiveQueuedMove = {
+        ...createQueuedMove(moveToApply, 'manual'),
+        historyOp: 'normal',
+        autoFollowHint: true,
+      };
+
+      set({
+        hintMove: null,
+        hintCountdown: HINT_INTERVAL_SECONDS,
+        hintPreviewPlaying: false,
+        hintError: null,
+      });
+
+      enqueueMoves([queued]);
     },
 
     requestHintNow: () => {

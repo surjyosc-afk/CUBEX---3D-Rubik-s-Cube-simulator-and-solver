@@ -100,8 +100,12 @@ describe('Intelligent Hint System - Timer, Invalidation, & Stale Guard', () => {
     });
 
     const firstHint = useCubeStore.getState().hintMove!;
-    expect(firstHint.move).toMatch(/^[UDFBRL]['2]?$/);
-    expect(firstHint.face).toBe(firstHint.move[0]);
+    expect(firstHint.move).toBe("R'"); // Exact shortest optimal move!
+    expect(firstHint.totalMovesToSolve).toBe(1);
+    expect(firstHint.fullSolution).toEqual(["R'"]);
+    expect(firstHint.face).toBe('R');
+    expect(firstHint.analysis.cornersSolved).toBe(4);
+    expect(firstHint.analysis.edgesSolved).toBe(8);
     expect(firstHint.generatedForVersion).toBe(useCubeStore.getState().cubeVersion);
 
     // Now make another manual move U -> hint must invalidate immediately and countdown reset to 15

@@ -18,6 +18,7 @@ export function useHints() {
       isCubeSolved: s.isCubeSolved,
       isCubeValid: s.isCubeValid,
       requestHintNow: s.requestHintNow,
+      applyCurrentHint: s.applyCurrentHint,
       syncHintScheduler: s.syncHintScheduler,
       triggerHintPreview: s.triggerHintPreview,
       clearHintPreview: s.clearHintPreview,
