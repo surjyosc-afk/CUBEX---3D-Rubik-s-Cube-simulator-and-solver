@@ -1,13 +1,13 @@
 import React, { useMemo } from 'react';
 import { RoundedBox } from '@react-three/drei';
-import { FACE_COLORS, type Face } from '../../utils/constants';
+import { FACE_COLORS, type Face, type OuterFace } from '../../utils/constants';
 import type { CubieDescriptor } from '../../engine/cube/CubeSerializer';
 
 interface CubieProps {
   cubie: CubieDescriptor;
   onStickerPointerDown?: (
     e: { stopPropagation: () => void; clientX: number; clientY: number; point: { x: number; y: number; z: number } },
-    face: Face,
+    face: OuterFace,
     cubiePos: [number, number, number]
   ) => void;
   highlightedFace?: Face | null;
@@ -20,7 +20,7 @@ const STICKER_OFFSET = CUBIE_SIZE / 2 + 0.002;
 
 interface StickerSpec {
   key: 'px' | 'nx' | 'py' | 'ny' | 'pz' | 'nz';
-  faceDir: Face;
+  faceDir: OuterFace;
   position: [number, number, number];
   rotation: [number, number, number];
 }

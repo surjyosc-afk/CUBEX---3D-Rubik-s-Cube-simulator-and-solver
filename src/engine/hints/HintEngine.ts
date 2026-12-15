@@ -1,4 +1,4 @@
-import { KOCIEMBA_FACE_ORDER, type Face, type Move } from '../../utils/constants';
+import { type Face, type Move } from '../../utils/constants';
 import { describeMove, getMoveDirectionLabel, parseMove } from '../cube/CubeNotation';
 import { cubeStateToFacelets } from '../cube/CubeSerializer';
 import { isCubeStateSolved, type CubeState } from '../cube/CubeState';
@@ -22,28 +22,66 @@ export interface HintRecommendation {
   generatedAt: number;
 }
 
+const CORNER_FACELET_TRIPLETS: readonly [number, number, number][] = [
+  [8, 9, 20],
+  [6, 18, 38],
+  [0, 36, 47],
+  [2, 45, 11],
+  [29, 26, 15],
+  [27, 44, 24],
+  [33, 53, 42],
+  [35, 17, 51],
+];
+
+const EDGE_FACELET_PAIRS: readonly [number, number][] = [
+  [5, 10],
+  [7, 19],
+  [3, 37],
+  [1, 46],
+  [32, 16],
+  [28, 25],
+  [30, 43],
+  [34, 52],
+  [23, 12],
+  [21, 41],
+  [50, 39],
+  [48, 14],
+];
+
 /**
- * Inspects the full mathematical cube state (corners, edges, and all 54 stickers).
+ * Inspects the full mathematical cube state relative to each face's center color
+ * (supports both standard orientation and M/E/S-rotated centers).
  */
 export function analyzeCubeState(state: CubeState): CubeAnalysis {
+  const facelets = cubeStateToFacelets(state);
+  const centerAt = (idx: number) => facelets[Math.floor(idx / 9) * 9 + 4];
+
   let cornersSolved = 0;
-  for (let i = 0; i < 8; i++) {
-    if (state.cp[i] === i && state.co[i] === 0) cornersSolved++;
+  for (const [a, b, c] of CORNER_FACELET_TRIPLETS) {
+    if (
+      facelets[a] === centerAt(a) &&
+      facelets[b] === centerAt(b) &&
+      facelets[c] === centerAt(c)
+    ) {
+      cornersSolved++;
+    }
   }
 
   let edgesSolved = 0;
-  for (let i = 0; i < 12; i++) {
-    if (state.ep[i] === i && state.eo[i] === 0) edgesSolved++;
+  for (const [a, b] of EDGE_FACELET_PAIRS) {
+    if (facelets[a] === centerAt(a) && facelets[b] === centerAt(b)) {
+      edgesSolved++;
+    }
   }
 
-  const facelets = cubeStateToFacelets(state);
   let stickersMatching = 0;
-  KOCIEMBA_FACE_ORDER.forEach((face, faceIdx) => {
+  for (let faceIdx = 0; faceIdx < 6; faceIdx++) {
     const start = faceIdx * 9;
+    const centerColor = facelets[start + 4];
     for (let i = 0; i < 9; i++) {
-      if (facelets[start + i] === face) stickersMatching++;
+      if (facelets[start + i] === centerColor) stickersMatching++;
     }
-  });
+  }
 
   return {
     cornersSolved,

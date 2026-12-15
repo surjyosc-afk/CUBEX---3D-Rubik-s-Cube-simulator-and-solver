@@ -1,6 +1,13 @@
-import { ALL_MOVES, FACE_COLOR_NAMES, FACE_FULL_NAMES, type Face, type Move, type MoveTurn } from './constants';
+import {
+  ALL_SUPPORTED_MOVES,
+  FACE_COLOR_NAMES,
+  FACE_FULL_NAMES,
+  type Face,
+  type Move,
+  type MoveTurn,
+} from './constants';
 
-const MOVE_SET = new Set<string>(ALL_MOVES);
+const MOVE_SET = new Set<string>(ALL_SUPPORTED_MOVES);
 
 export function isValidMove(token: string): token is Move {
   return MOVE_SET.has(token);
@@ -45,14 +52,17 @@ export function formatMoveSequence(moves: readonly Move[]): string {
 export function describeMove(move: Move): string {
   const { face, turn } = parseMove(move);
   const faceName = FACE_FULL_NAMES[face].toLowerCase();
-  const colorName = FACE_COLOR_NAMES[face];
+  const isSlice = face === 'M' || face === 'E' || face === 'S';
+  const subject = isSlice
+    ? `the ${faceName} row`
+    : `the ${faceName} (${FACE_COLOR_NAMES[face]}) face`;
   if (turn === '') {
-    return `Rotate the ${faceName} (${colorName}) face 90° clockwise.`;
+    return `Rotate ${subject} 90° clockwise.`;
   }
   if (turn === "'") {
-    return `Rotate the ${faceName} (${colorName}) face 90° counterclockwise.`;
+    return `Rotate ${subject} 90° counterclockwise.`;
   }
-  return `Rotate the ${faceName} (${colorName}) face 180°.`;
+  return `Rotate ${subject} 180°.`;
 }
 
 export function getMoveDirectionLabel(move: Move): 'Clockwise' | 'Counterclockwise' | 'Half Turn (180°)' {

@@ -23,12 +23,18 @@ describe('AnimationController, Timing, & Solver Playback Queue', () => {
     expect(computeAnimationDurationMs('R2', 'solver', 2)).toBe(280);
   });
 
-  it('selects exactly 9 cubies per face layer and assigns correct rotation directions', () => {
+  it('selects 9 cubies per outer layer and 8 cubies per middle slice, with correct rotation directions', () => {
     const cubies = cubeStateToCubies(createSolvedCubeState());
     for (const move of ['U', "U'", 'D', 'R', 'L', 'F', 'B'] as const) {
       const spec = getLayerRotationSpec(move);
       const layerCubies = cubies.filter((c) => isCubieInLayer(c.position, spec.axis, spec.layerCoord));
       expect(layerCubies).toHaveLength(9);
+    }
+
+    for (const move of ['M', "M'", 'E', "E'", 'S', "S'"] as const) {
+      const spec = getLayerRotationSpec(move);
+      const sliceCubies = cubies.filter((c) => isCubieInLayer(c.position, spec.axis, spec.layerCoord));
+      expect(sliceCubies).toHaveLength(8);
     }
 
     expect(getLayerRotationSpec('U').targetAngleRad).toBeCloseTo(-Math.PI / 2);
@@ -37,6 +43,10 @@ describe('AnimationController, Timing, & Solver Playback Queue', () => {
     expect(getLayerRotationSpec('D').targetAngleRad).toBeCloseTo(Math.PI / 2);
     expect(getLayerRotationSpec('R').targetAngleRad).toBeCloseTo(-Math.PI / 2);
     expect(getLayerRotationSpec('L').targetAngleRad).toBeCloseTo(Math.PI / 2);
+    expect(getLayerRotationSpec('M').targetAngleRad).toBeCloseTo(Math.PI / 2);
+    expect(getLayerRotationSpec("M'").targetAngleRad).toBeCloseTo(-Math.PI / 2);
+    expect(getLayerRotationSpec('E').targetAngleRad).toBeCloseTo(Math.PI / 2);
+    expect(getLayerRotationSpec('S').targetAngleRad).toBeCloseTo(-Math.PI / 2);
   });
 
   it('prevents simultaneous overlapping face animations and commits sequentially', () => {

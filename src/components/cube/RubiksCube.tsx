@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getLayerRotationSpec, isCubieInLayer } from '../../engine/animation/AnimationController';
 import { cubeStateToCubies } from '../../engine/cube/CubeSerializer';
-import { type Face } from '../../utils/constants';
+import { type OuterFace } from '../../utils/constants';
 import { useCubeStore } from '../../store/cubeStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { Cubie } from './Cubie';
@@ -18,7 +18,7 @@ interface RubiksCubeProps {
       clientY: number;
       point: { x: number; y: number; z: number };
     },
-    face: Face,
+    face: OuterFace,
     cubiePos: [number, number, number]
   ) => void;
 }

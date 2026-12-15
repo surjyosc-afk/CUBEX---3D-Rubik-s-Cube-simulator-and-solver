@@ -1,4 +1,4 @@
-import { FACE_COLORS, KOCIEMBA_FACE_ORDER, type Face } from '../../utils/constants';
+import { FACE_COLORS, KOCIEMBA_FACE_ORDER, type Face, type OuterFace } from '../../utils/constants';
 import type { CubeState } from './CubeState';
 import { validateCubeState } from './CubeValidator';
 
@@ -18,7 +18,7 @@ const CORNER_FACELETS: readonly [number, number, number][] = [
   [35, 17, 51], // 7: DRB -> D8, R8, B6
 ];
 
-const CORNER_COLORS: readonly [Face, Face, Face][] = [
+const CORNER_COLORS: readonly [OuterFace, OuterFace, OuterFace][] = [
   ['U', 'R', 'F'], // 0: URF
   ['U', 'F', 'L'], // 1: UFL
   ['U', 'L', 'B'], // 2: ULB
@@ -44,7 +44,7 @@ const EDGE_FACELETS: readonly [number, number][] = [
   [48, 14], // 11: BR -> B3, R5
 ];
 
-const EDGE_COLORS: readonly [Face, Face][] = [
+const EDGE_COLORS: readonly [OuterFace, OuterFace][] = [
   ['U', 'R'], // 0: UR
   ['U', 'F'], // 1: UF
   ['U', 'L'], // 2: UL
@@ -59,24 +59,18 @@ const EDGE_COLORS: readonly [Face, Face][] = [
   ['B', 'R'], // 11: BR
 ];
 
-const CENTER_FACELETS: readonly { index: number; face: Face }[] = [
-  { index: 4, face: 'U' },
-  { index: 13, face: 'R' },
-  { index: 22, face: 'F' },
-  { index: 31, face: 'D' },
-  { index: 40, face: 'L' },
-  { index: 49, face: 'B' },
-];
+const CENTER_INDICES = [4, 13, 22, 31, 40, 49] as const;
 
 /**
  * Converts a CubeState to an array of 54 Face characters in Kociemba order (U, R, F, D, L, B).
  */
-export function cubeStateToFacelets(state: CubeState): Face[] {
-  const facelets = new Array<Face>(54);
+export function cubeStateToFacelets(state: CubeState): OuterFace[] {
+  const facelets = new Array<OuterFace>(54);
+  const center = state.center ?? [0, 1, 2, 3, 4, 5];
 
-  // Centers
-  for (const center of CENTER_FACELETS) {
-    facelets[center.index] = center.face;
+  // Centers (supports rotated centers from M/E/S slice turns)
+  for (let i = 0; i < 6; i++) {
+    facelets[CENTER_INDICES[i]] = KOCIEMBA_FACE_ORDER[center[i]];
   }
 
   // Corners
@@ -126,15 +120,17 @@ export function faceletStringToCubeState(faceletStr: string): CubeState {
     throw new Error(`Facelet string must have length 54, got ${faceletStr?.length ?? 0}`);
   }
 
-  const facelets = faceletStr.split('') as Face[];
+  const facelets = faceletStr.split('') as OuterFace[];
 
-  // Verify center stickers match canonical centers
-  for (const center of CENTER_FACELETS) {
-    if (facelets[center.index] !== center.face) {
-      throw new Error(
-        `Center facelet at index ${center.index} must be '${center.face}', got '${facelets[center.index]}'`
-      );
+  // Decode center orientation (supports both upright and M/E/S-rotated centers)
+  const center = new Array<number>(6);
+  for (let i = 0; i < 6; i++) {
+    const ch = facelets[CENTER_INDICES[i]];
+    const idx = KOCIEMBA_FACE_ORDER.indexOf(ch);
+    if (idx === -1) {
+      throw new Error(`Invalid center facelet at index ${CENTER_INDICES[i]}: '${ch}'`);
     }
+    center[i] = idx;
   }
 
   const cp = new Array<number>(8);
@@ -212,7 +208,7 @@ export function faceletStringToCubeState(faceletStr: string): CubeState {
     eo[pos] = foundOri;
   }
 
-  const state: CubeState = { cp, co, ep, eo };
+  const state: CubeState = { center, cp, co, ep, eo };
   const validation = validateCubeState(state);
   if (!validation.valid) {
     throw new Error(`Invalid cube state from facelet string: ${validation.errors.join('; ')}`);
@@ -226,9 +222,9 @@ export function faceletStringToCubeState(faceletStr: string): CubeState {
  */
 export function cubeStateToFaceGrids(
   state: CubeState
-): Record<Face, { facelets: Face[]; colors: string[] }> {
+): Record<OuterFace, { facelets: OuterFace[]; colors: string[] }> {
   const all = cubeStateToFacelets(state);
-  const result = {} as Record<Face, { facelets: Face[]; colors: string[] }>;
+  const result = {} as Record<OuterFace, { facelets: OuterFace[]; colors: string[] }>;
   KOCIEMBA_FACE_ORDER.forEach((face, idx) => {
     const slice = all.slice(idx * 9, idx * 9 + 9);
     result[face] = {

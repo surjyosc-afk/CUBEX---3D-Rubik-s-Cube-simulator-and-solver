@@ -1,25 +1,39 @@
 import React from 'react';
 import { Redo2, RefreshCw, RotateCcw, RotateCw, Undo2 } from 'lucide-react';
-import { FACE_COLOR_NAMES, FACE_COLORS, FACES, type Move } from '../../utils/constants';
+import {
+  FACE_COLOR_NAMES,
+  FACE_COLORS,
+  type Face,
+  type Move,
+} from '../../utils/constants';
 import { useCube } from '../../hooks/useCube';
 import { useSolver } from '../../hooks/useSolver';
 
-const BEGINNER_FACE_NAMES: Record<(typeof FACES)[number], string> = {
+const BEGINNER_FACE_NAMES: Record<Face, string> = {
   U: 'Top',
   D: 'Bottom',
   L: 'Left',
   R: 'Right',
   F: 'Front',
   B: 'Back',
+  M: 'Mid Vert',
+  E: 'Mid Horiz',
+  S: 'Mid Ring',
 };
 
-const MOVE_ROWS: readonly { face: (typeof FACES)[number]; moves: readonly [Move, Move, Move] }[] = [
+const MOVE_ROWS: readonly { face: Face; moves: readonly [Move, Move, Move] }[] = [
   { face: 'U', moves: ['U', "U'", 'U2'] },
   { face: 'D', moves: ['D', "D'", 'D2'] },
   { face: 'L', moves: ['L', "L'", 'L2'] },
   { face: 'R', moves: ['R', "R'", 'R2'] },
   { face: 'F', moves: ['F', "F'", 'F2'] },
   { face: 'B', moves: ['B', "B'", 'B2'] },
+];
+
+const SLICE_ROWS: readonly { face: Face; moves: readonly [Move, Move, Move] }[] = [
+  { face: 'M', moves: ['M', "M'", 'M2'] },
+  { face: 'E', moves: ['E', "E'", 'E2'] },
+  { face: 'S', moves: ['S', "S'", 'S2'] },
 ];
 
 export const ManualControls: React.FC = () => {
@@ -121,6 +135,57 @@ export const ManualControls: React.FC = () => {
                   </button>
                 );
               })}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Middle Slice Rows (Vertical & Horizontal) */}
+      <div className="pt-1.5 border-t border-white/[0.06] space-y-1.5">
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+          Middle Rows (Slices)
+        </div>
+        {SLICE_ROWS.map((row) => {
+          const faceLabel = BEGINNER_FACE_NAMES[row.face];
+          const colorName = FACE_COLOR_NAMES[row.face];
+          return (
+            <div
+              key={row.face}
+              className="grid grid-cols-[74px_1fr_1fr_1fr] items-center gap-1.5"
+            >
+              <div
+                className="flex items-center gap-1.5 min-w-0"
+                title={`${colorName} — Notation: ${row.face}`}
+              >
+                <span
+                  className="w-3 h-3 rounded-sm ring-1 ring-white/25 shrink-0"
+                  style={{ backgroundColor: FACE_COLORS[row.face] }}
+                />
+                <span className="text-[11px] font-medium text-zinc-300 truncate">
+                  {faceLabel}
+                </span>
+              </div>
+
+              {row.moves.map((move, colIdx) => (
+                <button
+                  key={move}
+                  type="button"
+                  disabled={locked}
+                  title={`${colorName} — ${colIdx === 0 ? '90° CW' : colIdx === 1 ? '90° CCW' : '180° Flip'}`}
+                  onClick={() => executeManualMove(move)}
+                  className="h-7 rounded-lg bg-zinc-900/75 hover:bg-zinc-800 active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none border border-white/[0.08] hover:border-white/20 text-[11px] font-mono font-semibold text-zinc-100 flex items-center justify-center gap-1 transition-all cursor-pointer"
+                  aria-label={`Execute move ${move}`}
+                >
+                  {colIdx === 0 ? (
+                    <RotateCw className="w-2.5 h-2.5 text-zinc-400 shrink-0" />
+                  ) : colIdx === 1 ? (
+                    <RotateCcw className="w-2.5 h-2.5 text-zinc-400 shrink-0" />
+                  ) : (
+                    <RefreshCw className="w-2.5 h-2.5 text-zinc-400 shrink-0" />
+                  )}
+                  <span>{move}</span>
+                </button>
+              ))}
             </div>
           );
         })}

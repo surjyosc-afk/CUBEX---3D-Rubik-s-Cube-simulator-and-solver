@@ -1,6 +1,6 @@
 import Cube from 'cubejs';
 import 'cubejs/lib/solve';
-import { FACES, OPPOSITE_FACE, type Face, type Move } from '../../utils/constants';
+import { ALL_FACES, OPPOSITE_FACE, type Face, type Move } from '../../utils/constants';
 import { applyMove } from '../cube/CubeMoves';
 import { parseMoveSequence } from '../cube/CubeNotation';
 import { cubeStateToFaceletString } from '../cube/CubeSerializer';
@@ -49,7 +49,7 @@ function findShortExactSolution(state: CubeState, maxDepth = 3): Move[] | null {
       return isCubeStateSolved(cur);
     }
 
-    for (const face of FACES) {
+    for (const face of ALL_FACES) {
       if (face === lastFace) continue;
       if (
         lastFace !== null &&

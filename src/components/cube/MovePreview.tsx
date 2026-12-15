@@ -19,6 +19,9 @@ const FACE_TANGENTS: Record<
   D: { u: [1, 0, 0], v: [0, 0, 1] },
   R: { u: [0, 0, -1], v: [0, 1, 0] },
   L: { u: [0, 0, 1], v: [0, 1, 0] },
+  M: { u: [0, 0, 1], v: [0, 1, 0] },
+  E: { u: [1, 0, 0], v: [0, 0, 1] },
+  S: { u: [1, 0, 0], v: [0, 1, 0] },
 };
 
 /**
@@ -35,8 +38,11 @@ export const MovePreview: React.FC<MovePreviewProps> = ({ move, animate = true }
   const normal = FACE_NORMALS[face];
   const { u, v } = FACE_TANGENTS[face];
 
+  const isSlice = face === 'M' || face === 'E' || face === 'S';
+
   const { tubeGeo, conePosition, coneQuaternion, planeRotation } = useMemo(() => {
-    const radius = 0.92;
+    const radius = isSlice ? 1.88 : 0.92;
+    const normalOffset = isSlice ? 0 : 1.62;
     const isCCW = turn === "'";
     const isHalf = turn === '2';
 
@@ -58,7 +64,7 @@ export const MovePreview: React.FC<MovePreviewProps> = ({ move, animate = true }
       const pt = new THREE.Vector3()
         .addScaledVector(uVec, Math.cos(theta) * radius)
         .addScaledVector(vVec, Math.sin(theta) * radius)
-        .addScaledVector(nVec, 1.62);
+        .addScaledVector(nVec, normalOffset);
       points.push(pt);
     }
 
@@ -102,17 +108,19 @@ export const MovePreview: React.FC<MovePreviewProps> = ({ move, animate = true }
     }
   });
 
-  const framePos: [number, number, number] = [
-    normal[0] * 1.54,
-    normal[1] * 1.54,
-    normal[2] * 1.54,
-  ];
+  const framePos: [number, number, number] = isSlice
+    ? [0, 0, 0]
+    : [normal[0] * 1.54, normal[1] * 1.54, normal[2] * 1.54];
 
   return (
     <group>
-      {/* Glowing face indicator frame */}
+      {/* Glowing face or middle-slice indicator frame */}
       <mesh ref={glowRef} position={framePos} rotation={planeRotation}>
-        <ringGeometry args={[1.38, 1.52, 4, 1, Math.PI / 4]} />
+        {isSlice ? (
+          <ringGeometry args={[1.64, 1.76, 36]} />
+        ) : (
+          <ringGeometry args={[1.38, 1.52, 4, 1, Math.PI / 4]} />
+        )}
         <meshBasicMaterial
           color={color}
           transparent

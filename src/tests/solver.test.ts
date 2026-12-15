@@ -52,6 +52,14 @@ describe('SolverAdapter - Kociemba Two-Phase Solver', () => {
     }
   });
 
+  it('solves mixed outer + middle slice scrambles (M, E, S) independently', () => {
+    const sliced = applyMoves(createSolvedCubeState(), "M E' R U S F'");
+    const result = solveCubeStateSync(sliced);
+    expect(result.moves.length).toBeGreaterThan(0);
+    const solved = applyMoves(cloneCubeState(sliced), result.moves);
+    expect(isCubeStateSolved(solved)).toBe(true);
+  });
+
   it('rejects impossible cube states before solving', () => {
     const invalid = cloneCubeState(createSolvedCubeState());
     (invalid.co as number[])[0] = 2;

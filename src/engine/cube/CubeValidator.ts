@@ -20,20 +20,60 @@ function permutationParity(perm: readonly number[]): number {
   return inversions % 2;
 }
 
+// Unit vectors for [U, R, F, D, L, B] = [0, 1, 2, 3, 4, 5]
+const FACE_VECS: readonly [number, number, number][] = [
+  [0, 1, 0],  // 0: U
+  [1, 0, 0],  // 1: R
+  [0, 0, 1],  // 2: F
+  [0, -1, 0], // 3: D
+  [-1, 0, 0], // 4: L
+  [0, 0, -1], // 5: B
+];
+
+function isValidRigidCenterOrientation(center: readonly number[]): boolean {
+  if (center.length !== 6) return false;
+  const seen = new Uint8Array(6);
+  for (let i = 0; i < 6; i++) {
+    const c = center[i];
+    if (!Number.isInteger(c) || c < 0 || c > 5 || seen[c] > 0) return false;
+    seen[c] = 1;
+  }
+  // Opposite faces in solved cube: (0,3), (1,4), (2,5) must remain opposite
+  if (Math.abs(center[0] - center[3]) !== 3) return false;
+  if (Math.abs(center[1] - center[4]) !== 3) return false;
+  if (Math.abs(center[2] - center[5]) !== 3) return false;
+
+  // Check right-handed chirality: vec(U_color) x vec(R_color) === vec(F_color)
+  const u = FACE_VECS[center[0]];
+  const r = FACE_VECS[center[1]];
+  const f = FACE_VECS[center[2]];
+  // Note: Looking at U(+y) and R(+x), R x U = F? Check: (+x) x (+y) = (+z), so R x U = F!
+  const cx = r[1] * u[2] - r[2] * u[1];
+  const cy = r[2] * u[0] - r[0] * u[2];
+  const cz = r[0] * u[1] - r[1] * u[0];
+  return cx === f[0] && cy === f[1] && cz === f[2];
+}
+
 /**
  * Validates all mathematical invariants required for a physically realizable 3x3x3 cube state:
- * 1. Exact array lengths (cp=8, co=8, ep=12, eo=12).
- * 2. Every corner ID 0..7 appears exactly once.
- * 3. Every edge ID 0..11 appears exactly once.
- * 4. Corner orientations are in {0,1,2} and sum % 3 === 0.
- * 5. Edge orientations are in {0,1} and sum % 2 === 0.
- * 6. Corner permutation parity === edge permutation parity.
+ * 1. Valid rigid center orientation (one of the 24 SO(3) rotations of [U, R, F, D, L, B]).
+ * 2. Exact array lengths (center=6, cp=8, co=8, ep=12, eo=12).
+ * 3. Every corner ID 0..7 appears exactly once.
+ * 4. Every edge ID 0..11 appears exactly once.
+ * 5. Corner orientations are in {0,1,2} and sum % 3 === 0.
+ * 6. Edge orientations are in {0,1} and sum % 2 === 0.
+ * 7. (cornerParity + edgeParity + centerParity) % 2 === 0.
  */
 export function validateCubeState(state: CubeState): CubeValidationResult {
   const errors: string[] = [];
 
   if (!state || !Array.isArray(state.cp) || !Array.isArray(state.co) || !Array.isArray(state.ep) || !Array.isArray(state.eo)) {
     return { valid: false, errors: ['Cube state structure is missing required arrays.'] };
+  }
+
+  const center = state.center ?? [0, 1, 2, 3, 4, 5];
+  if (!isValidRigidCenterOrientation(center)) {
+    errors.push('Invalid center orientation: centers do not form a valid rigid 3D frame.');
   }
 
   if (state.cp.length !== 8 || state.co.length !== 8) {
@@ -111,9 +151,10 @@ export function validateCubeState(state: CubeState): CubeValidationResult {
   if (errors.length === 0) {
     const cornerParity = permutationParity(state.cp);
     const edgeParity = permutationParity(state.ep);
-    if (cornerParity !== edgeParity) {
+    const centerParity = permutationParity(center);
+    if ((cornerParity + edgeParity + centerParity) % 2 !== 0) {
       errors.push(
-        `Impossible permutation parity: corner parity (${cornerParity}) != edge parity (${edgeParity}).`
+        `Impossible permutation parity: corner(${cornerParity}) + edge(${edgeParity}) + center(${centerParity}) must be even.`
       );
     }
   }

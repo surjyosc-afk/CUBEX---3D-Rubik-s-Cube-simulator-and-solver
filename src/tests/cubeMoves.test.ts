@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import Cube from 'cubejs';
-import { ALL_MOVES, FACES } from '../utils/constants';
+import { ALL_MOVES, ALL_SUPPORTED_MOVES, FACES, SLICE_FACES } from '../utils/constants';
 import { applyMove, applyMoves } from '../engine/cube/CubeMoves';
 import { invertMove, generateScrambleSequence } from '../engine/cube/CubeNotation';
 import { cubeStateToFaceletString } from '../engine/cube/CubeSerializer';
@@ -47,9 +47,9 @@ describe('CubeMoves - Mathematical correctness & identities', () => {
     }
   });
 
-  it('matches cubejs reference engine for all 18 individual moves', () => {
+  it('matches cubejs reference engine for all 27 moves (18 outer + 9 middle slice moves)', () => {
     const solved = createSolvedCubeState();
-    for (const move of ALL_MOVES) {
+    for (const move of ALL_SUPPORTED_MOVES) {
       const ourState = applyMove(solved, move);
       const ourFacelets = cubeStateToFaceletString(ourState);
 
@@ -58,15 +58,29 @@ describe('CubeMoves - Mathematical correctness & identities', () => {
       const refFacelets = refCube.asString();
 
       expect(ourFacelets, `Mismatch on move ${move}`).toBe(refFacelets);
+      expect(validateCubeState(ourState).valid).toBe(true);
+
+      const restored = applyMove(ourState, invertMove(move));
+      expect(areCubeStatesEqual(restored, solved)).toBe(true);
+    }
+
+    for (const slice of SLICE_FACES) {
+      let state = solved;
+      for (let i = 0; i < 4; i++) {
+        state = applyMove(state, slice);
+      }
+      expect(areCubeStatesEqual(state, solved)).toBe(true);
     }
   });
 
-  it('matches cubejs reference engine on complex multi-move sequences', () => {
+  it('matches cubejs reference engine on complex multi-move sequences including middle slices', () => {
     const sequences = [
       "R U R' U'",
       "F R U' R' U' R U R' F' R U R' U' R' F R F'",
       "U2 D2 L2 R2 F2 B2",
       "B' L D2 F R' U2 B2 L' F' D R2 U",
+      "M E S M' E' S'",
+      "M2 E2 S2 R U M' E2 F'",
     ];
     for (const seq of sequences) {
       const ourState = applyMoves(createSolvedCubeState(), seq);

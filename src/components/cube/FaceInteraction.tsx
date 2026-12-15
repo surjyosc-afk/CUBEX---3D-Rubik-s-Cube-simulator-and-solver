@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { FACE_NORMALS, type Face, type Move } from '../../utils/constants';
+import { FACE_NORMALS, type Face, type Move, type OuterFace } from '../../utils/constants';
 import { useCubeStore } from '../../store/cubeStore';
 
 interface DragSession {
   startX: number;
   startY: number;
-  hitFace: Face;
+  hitFace: OuterFace;
   cubiePos: [number, number, number];
   hitPoint: THREE.Vector3;
 }
@@ -15,7 +15,7 @@ interface DragSession {
 const MIN_DRAG_PX = 18;
 const MIN_ALIGNMENT = 0.52;
 
-const AXIS_TANGENTS: Record<Face, readonly ('x' | 'y' | 'z')[]> = {
+const AXIS_TANGENTS: Record<OuterFace, readonly ('x' | 'y' | 'z')[]> = {
   U: ['x', 'z'],
   D: ['x', 'z'],
   F: ['x', 'y'],
@@ -30,8 +30,12 @@ function axisUnitVector(axis: 'x' | 'y' | 'z'): THREE.Vector3 {
   return new THREE.Vector3(0, 0, 1);
 }
 
-function getLayerFace(axis: 'x' | 'y' | 'z', coord: number): Face | null {
-  if (coord === 0) return null;
+function getLayerFace(axis: 'x' | 'y' | 'z', coord: number): Face {
+  if (coord === 0) {
+    if (axis === 'x') return 'M';
+    if (axis === 'y') return 'E';
+    return 'S';
+  }
   if (axis === 'x') return coord > 0 ? 'R' : 'L';
   if (axis === 'y') return coord > 0 ? 'U' : 'D';
   return coord > 0 ? 'F' : 'B';
@@ -77,7 +81,6 @@ export function resolveDragToMove(
           : session.cubiePos[2];
 
     const targetFace = getLayerFace(layerAxis, layerCoord);
-    if (!targetFace) continue; // Center slice cannot map to outer face move
 
     const worldStep = axisUnitVector(dragAxis);
     const tipNDC = session.hitPoint.clone().add(worldStep).project(camera);
@@ -127,7 +130,7 @@ export function useFaceInteraction(onDraggingChange: (dragging: boolean) => void
         clientY: number;
         point: { x: number; y: number; z: number };
       },
-      hitFace: Face,
+      hitFace: OuterFace,
       cubiePos: [number, number, number]
     ) => {
       const store = useCubeStore.getState();
