@@ -3,6 +3,7 @@ import { describeMove, getMoveDirectionLabel, parseMove } from '../cube/CubeNota
 import { cubeStateToFacelets } from '../cube/CubeSerializer';
 import { isCubeStateSolved, type CubeState } from '../cube/CubeState';
 import { solverWorkerClient } from '../solver/SolverWorker';
+import type { SolutionAnalysis } from '../solver/SolverAdapter';
 
 export interface CubeAnalysis {
   cornersSolved: number;
@@ -18,6 +19,7 @@ export interface HintRecommendation {
   totalMovesToSolve: number;
   fullSolution: Move[];
   analysis: CubeAnalysis;
+  solutionAnalysis?: SolutionAnalysis;
   generatedForVersion: number;
   generatedAt: number;
 }
@@ -94,7 +96,8 @@ export function buildHintFromMove(
   move: Move,
   cubeVersion: number,
   fullSolution: Move[] = [move],
-  analysis: CubeAnalysis = { cornersSolved: 0, edgesSolved: 0, stickersMatching: 6 }
+  analysis: CubeAnalysis = { cornersSolved: 0, edgesSolved: 0, stickersMatching: 6 },
+  solutionAnalysis?: SolutionAnalysis
 ): HintRecommendation {
   const { face } = parseMove(move);
   return {
@@ -105,6 +108,7 @@ export function buildHintFromMove(
     totalMovesToSolve: fullSolution.length,
     fullSolution,
     analysis,
+    solutionAnalysis,
     generatedForVersion: cubeVersion,
     generatedAt: Date.now(),
   };
@@ -112,12 +116,12 @@ export function buildHintFromMove(
 
 /**
  * Analyzes the entire authoritative CubeState and computes the shortest verified
- * Kociemba solution path in the background Web Worker, returning the most efficient
- * next move along with full-cube progress telemetry and lookahead steps.
+ * solution path via the hybrid Optimal (IDA* + PDB) + Fast (Kociemba) pipeline.
  */
 export function requestHintForState(
   state: CubeState,
-  cubeVersion: number
+  cubeVersion: number,
+  upperBound: number | null = null
 ): {
   promise: Promise<HintRecommendation | null>;
   cancel: () => void;
@@ -134,6 +138,11 @@ export function requestHintForState(
   const req = solverWorkerClient.solve({
     state,
     cubeVersion,
+    solverOptions: {
+      mode: 'hybrid',
+      optimalBudgetMs: 350,
+      upperBound,
+    },
   });
 
   const promise = req.promise.then((response) => {
@@ -142,7 +151,8 @@ export function requestHintForState(
       response.moves[0],
       response.cubeVersion,
       response.moves,
-      analysis
+      analysis,
+      response.analysis
     );
   });
 

@@ -151,6 +151,7 @@ export const HintPanel: React.FC = () => {
                 <span className="font-mono text-amber-300">
                   {hintMove.totalMovesToSolve}{' '}
                   {hintMove.totalMovesToSolve === 1 ? 'move' : 'moves'} left
+                  {hintMove.solutionAnalysis?.optimalityProven ? ' · Optimal' : ''}
                 </span>
               </div>
               <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto">

@@ -8,9 +8,10 @@ import {
   pushHistoryMove,
   type MoveHistoryEntry,
 } from '../engine/cube/CubeHistory';
-import { applyMove } from '../engine/cube/CubeMoves';
-import { generateScrambleSequence, invertMove } from '../engine/cube/CubeNotation';
+import { applyMove, applyMoves } from '../engine/cube/CubeMoves';
+import { generateScrambleSequence, invertMove, invertSequence } from '../engine/cube/CubeNotation';
 import {
+  areCubeStatesEqual,
   cloneCubeState,
   createSolvedCubeState,
   isCubeStateSolved,
@@ -20,6 +21,8 @@ import { validateCubeState } from '../engine/cube/CubeValidator';
 import { requestHintForState, type HintRecommendation } from '../engine/hints/HintEngine';
 import { HintScheduler } from '../engine/hints/HintScheduler';
 import { verifySolution } from '../engine/solver/SolutionManager';
+import { optimizeMoveSequence } from '../engine/solver/SolutionOptimizer';
+import type { SolutionAnalysis } from '../engine/solver/SolverAdapter';
 import {
   SolverCancelledError,
   solverWorkerClient,
@@ -92,6 +95,7 @@ export interface CubeStoreState {
   solveStartedAt: number | null;
   solveElapsedMs: number;
   lastSolveSummary: SolveSummary | null;
+  solutionAnalysis: SolutionAnalysis | null;
   solveRequestId: number | null;
 
   // Intelligent Hint state
@@ -154,6 +158,25 @@ function cancelActiveSolveRequest() {
     activeSolveCancel();
     activeSolveCancel = null;
   }
+}
+
+/**
+ * Computes a mathematically verified upper-bound move count from move history
+ * without ever supplying the history moves as a solution.
+ * Returns null if moveHistory is empty or does not match the current state.
+ */
+function computeHistoryUpperBound(
+  cubeState: CubeState,
+  moveHistory: readonly MoveHistoryEntry[]
+): number | null {
+  if (moveHistory.length === 0) return null;
+  const historyMoves = moveHistory.map((e) => e.move);
+  const reconstructed = applyMoves(createSolvedCubeState(), historyMoves);
+  if (!areCubeStatesEqual(reconstructed, cubeState)) {
+    return null;
+  }
+  const simplifiedInverse = optimizeMoveSequence(invertSequence(historyMoves));
+  return simplifiedInverse.optimizedLength;
 }
 
 export const useCubeStore = create<CubeStoreState>((set, get) => {
@@ -232,6 +255,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
     solveStartedAt: null,
     solveElapsedMs: 0,
     lastSolveSummary: null,
+    solutionAnalysis: null,
     solveRequestId: null,
 
     hintMove: null,
@@ -283,6 +307,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
               completedSolutionMoves: [],
               remainingSolutionMoves: [],
               lastSolveSummary: null,
+              solutionAnalysis: null,
             }
           : {}),
       });
@@ -491,6 +516,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         completedSolutionMoves: [],
         remainingSolutionMoves: [],
         lastSolveSummary: null,
+        solutionAnalysis: null,
       });
 
       enqueueMoves([
@@ -528,6 +554,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         completedSolutionMoves: [],
         remainingSolutionMoves: [],
         lastSolveSummary: null,
+        solutionAnalysis: null,
       });
 
       enqueueMoves([
@@ -572,6 +599,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         solveStartedAt: null,
         solveElapsedMs: 0,
         lastSolveSummary: null,
+        solutionAnalysis: null,
         solveRequestId: null,
         hintMove: null,
         hintCountdown: HINT_INTERVAL_SECONDS,
@@ -619,6 +647,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         solveStartedAt: null,
         solveElapsedMs: 0,
         lastSolveSummary: null,
+        solutionAnalysis: null,
         solveRequestId: null,
         hintMove: null,
         hintCountdown: HINT_INTERVAL_SECONDS,
@@ -675,10 +704,16 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
 
       const targetVersion = state.cubeVersion;
       const snapshotState = cloneCubeState(state.cubeState);
+      const historyUpperBound = computeHistoryUpperBound(snapshotState, state.moveHistory);
 
       const req = solverWorkerClient.solve({
         state: snapshotState,
         cubeVersion: targetVersion,
+        solverOptions: {
+          mode: 'hybrid',
+          optimalBudgetMs: 500,
+          upperBound: historyUpperBound,
+        },
         onStatus: (label) => {
           const cur = get();
           if (cur.cubeVersion === targetVersion && cur.solverStatus === 'calculating') {
@@ -731,6 +766,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
             solutionIndex: 0,
             completedSolutionMoves: [],
             remainingSolutionMoves: [],
+            solutionAnalysis: response.analysis,
             lastSolveSummary: { moveCount: 0, durationMs: 0, verified: true },
           });
           return;
@@ -750,6 +786,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
           solutionIndex: 0,
           completedSolutionMoves: [],
           remainingSolutionMoves: response.moves,
+          solutionAnalysis: response.analysis,
           solveStartedAt: Date.now(),
           solveElapsedMs: 0,
         });
@@ -971,6 +1008,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
       cancelActiveHintRequest();
       const targetVersion = state.cubeVersion;
       const snapshot = cloneCubeState(state.cubeState);
+      const historyUpperBound = computeHistoryUpperBound(snapshot, state.moveHistory);
       activeHintRequestVersion = targetVersion;
 
       set({
@@ -978,7 +1016,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         hintError: null,
       });
 
-      const req = requestHintForState(snapshot, targetVersion);
+      const req = requestHintForState(snapshot, targetVersion, historyUpperBound);
       activeHintCancel = req.cancel;
 
       req.promise

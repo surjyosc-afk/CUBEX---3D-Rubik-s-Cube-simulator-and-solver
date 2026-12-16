@@ -109,4 +109,29 @@ describe('CUBEX UI Integration Tests', () => {
       await screen.findByRole('dialog', { name: 'Interactive CUBEX Tutorial' })
     ).toBeInTheDocument();
   });
+
+  it('displays collapsible Solution Analysis telemetry when a solution is computed', async () => {
+    render(React.createElement(TestAppShell));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Execute move R' }));
+    act(() => {
+      useCubeStore.getState().commitAnimatedMove(useCubeStore.getState().activeAnimation!);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Execute move U' }));
+    act(() => {
+      useCubeStore.getState().commitAnimatedMove(useCubeStore.getState().activeAnimation!);
+    });
+
+    await act(async () => {
+      await useCubeStore.getState().startAutoSolve();
+    });
+
+    const toggle = screen.getByRole('button', { name: /Solution Analysis/i });
+    expect(toggle).toBeInTheDocument();
+    fireEvent.click(toggle);
+
+    expect(screen.getByText(/Optimal \(IDA\* \+ PDB\)/i)).toBeInTheDocument();
+    expect(screen.getByText('HTM')).toBeInTheDocument();
+    expect(screen.getByText(/Available \(2 moves\)/i)).toBeInTheDocument();
+  });
 });

@@ -2,6 +2,7 @@ import type { Move } from '../../utils/constants';
 import type { CubeState } from '../cube/CubeState';
 import { validateCubeState } from '../cube/CubeValidator';
 import { verifySolution } from './SolutionManager';
+import type { SolutionAnalysis, SolveOptions } from './SolverAdapter';
 import type { WorkerPhase, WorkerResponseMessage } from '../../workers/solver.worker';
 
 export type SolverStageLabel =
@@ -10,6 +11,7 @@ export type SolverStageLabel =
   | 'Validating cube'
   | 'Initializing solver tables'
   | 'Calculating solution'
+  | 'Optimizing sequence'
   | 'Verifying solution'
   | 'Ready to solve'
   | 'Cancelled'
@@ -20,12 +22,14 @@ const PHASE_LABELS: Record<WorkerPhase, SolverStageLabel> = {
   validating: 'Validating cube',
   initializing_tables: 'Initializing solver tables',
   calculating: 'Calculating solution',
+  optimizing: 'Optimizing sequence',
   verifying: 'Verifying solution',
 };
 
 export interface SolveRequestOptions {
   state: CubeState;
   cubeVersion: number;
+  solverOptions?: Pick<SolveOptions, 'mode' | 'optimalBudgetMs' | 'upperBound'>;
   onStatus?: (label: SolverStageLabel) => void;
 }
 
@@ -33,6 +37,7 @@ export interface SolveResponse {
   moves: Move[];
   cubeVersion: number;
   durationMs: number;
+  analysis: SolutionAnalysis;
 }
 
 interface PendingRequest {
@@ -116,6 +121,7 @@ export class SolverWorkerClient {
         moves: msg.moves as Move[],
         cubeVersion: msg.cubeVersion,
         durationMs: msg.durationMs,
+        analysis: msg.analysis,
       });
       return;
     }
@@ -154,7 +160,7 @@ export class SolverWorkerClient {
     cancel: () => void;
   } {
     const requestId = this.nextRequestId++;
-    const { state, cubeVersion, onStatus } = options;
+    const { state, cubeVersion, solverOptions, onStatus } = options;
 
     onStatus?.('Validating cube');
     const validation = validateCubeState(state);
@@ -177,7 +183,10 @@ export class SolverWorkerClient {
           throw new SolverCancelledError();
         }
         onStatus?.('Calculating solution');
-        const res = solveCubeStateSync(state);
+        const res = solveCubeStateSync(state, {
+          ...solverOptions,
+          shouldCancel: () => cancelled,
+        });
         onStatus?.('Verifying solution');
         if (!verifySolution(state, res.moves)) {
           throw new Error('Solution verification failed');
@@ -186,7 +195,12 @@ export class SolverWorkerClient {
           throw new SolverCancelledError();
         }
         onStatus?.('Ready to solve');
-        return { moves: res.moves, cubeVersion, durationMs: res.durationMs };
+        return {
+          moves: res.moves,
+          cubeVersion,
+          durationMs: res.durationMs,
+          analysis: res.analysis,
+        };
       })();
 
       return {
@@ -206,7 +220,6 @@ export class SolverWorkerClient {
         cancelled: false,
         onStatus,
         resolve: (res) => {
-          // Double-check verification on main thread as well
           onStatus?.('Verifying solution');
           if (!verifySolution(state, res.moves)) {
             reject(new Error('Main-thread verification failed for worker solution.'));
@@ -223,6 +236,7 @@ export class SolverWorkerClient {
         requestId,
         cubeVersion,
         state,
+        options: solverOptions,
       });
     });
 

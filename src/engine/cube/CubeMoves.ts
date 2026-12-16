@@ -2,7 +2,7 @@ import { ALL_FACES, type Face, type Move } from '../../utils/constants';
 import { parseMove, parseMoveSequence } from './CubeNotation';
 import { createSolvedCubeState, type CubeState } from './CubeState';
 
-interface MoveDefinition {
+export interface MoveDefinition {
   readonly center: readonly number[];
   readonly cp: readonly number[];
   readonly coDelta: readonly number[];
@@ -154,6 +154,10 @@ const MOVE_TABLE: Record<Move, MoveDefinition> = (() => {
   }
   return table;
 })();
+
+export function getMoveDefinition(move: Move): MoveDefinition {
+  return MOVE_TABLE[move];
+}
 
 /**
  * Applies a single canonical move to a CubeState and returns a new immutable CubeState.

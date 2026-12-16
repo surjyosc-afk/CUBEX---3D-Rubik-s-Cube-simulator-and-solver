@@ -3,17 +3,26 @@ import {
   initKociembaSolver,
   isKociembaInitialized,
   solveCubeStateSync,
+  type SolutionAnalysis,
+  type SolveOptions,
 } from '../engine/solver/SolverAdapter';
 
 export type WorkerRequestMessage =
   | { type: 'INIT'; requestId: number }
-  | { type: 'SOLVE'; requestId: number; cubeVersion: number; state: CubeState };
+  | {
+      type: 'SOLVE';
+      requestId: number;
+      cubeVersion: number;
+      state: CubeState;
+      options?: Pick<SolveOptions, 'mode' | 'optimalBudgetMs' | 'upperBound'>;
+    };
 
 export type WorkerPhase =
   | 'initializing_tables'
   | 'preparing'
   | 'validating'
   | 'calculating'
+  | 'optimizing'
   | 'verifying';
 
 export type WorkerResponseMessage =
@@ -25,6 +34,7 @@ export type WorkerResponseMessage =
       cubeVersion: number;
       moves: string[];
       durationMs: number;
+      analysis: SolutionAnalysis;
     }
   | {
       type: 'ERROR';
@@ -69,7 +79,7 @@ self.onmessage = (event: MessageEvent<WorkerRequestMessage>) => {
         phase: 'calculating',
       } satisfies WorkerResponseMessage);
 
-      const result = solveCubeStateSync(msg.state);
+      const result = solveCubeStateSync(msg.state, msg.options);
 
       self.postMessage({
         type: 'PROGRESS',
@@ -84,6 +94,7 @@ self.onmessage = (event: MessageEvent<WorkerRequestMessage>) => {
         cubeVersion: msg.cubeVersion,
         moves: result.moves,
         durationMs: result.durationMs,
+        analysis: result.analysis,
       } satisfies WorkerResponseMessage);
     }
   } catch (err) {

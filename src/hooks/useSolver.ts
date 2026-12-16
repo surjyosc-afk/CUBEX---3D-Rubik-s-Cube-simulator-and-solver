@@ -15,6 +15,7 @@ export function useSolver() {
       solveStartedAt: s.solveStartedAt,
       solveElapsedMs: s.solveElapsedMs,
       lastSolveSummary: s.lastSolveSummary,
+      solutionAnalysis: s.solutionAnalysis,
       isAnimating: s.isAnimating,
       isScrambling: s.isScrambling,
       isCubeSolved: s.isCubeSolved,
