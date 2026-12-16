@@ -14,6 +14,7 @@ import {
   type Face,
   type Move,
 } from '../../utils/constants';
+import { isBusySolverStatus } from '../../engine/solver/SolutionPlan';
 import { useCube } from '../../hooks/useCube';
 import { useSolver } from '../../hooks/useSolver';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -66,8 +67,7 @@ export const ManualControls: React.FC = () => {
   const locked =
     !isCubeValid ||
     isScrambling ||
-    solverStatus === 'calculating' ||
-    solverStatus === 'running';
+    isBusySolverStatus(solverStatus);
 
   const canUndo = !locked && !isAnimating && moveHistory.length > 0;
   const canRedo = !locked && !isAnimating && redoHistory.length > 0;

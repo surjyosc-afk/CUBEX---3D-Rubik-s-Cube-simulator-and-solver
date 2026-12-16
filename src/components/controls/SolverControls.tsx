@@ -11,6 +11,7 @@ import {
   Square,
 } from 'lucide-react';
 import { estimateRemainingTimeMs } from '../../engine/solver/SolutionManager';
+import { isActiveSolverStatus } from '../../engine/solver/SolutionPlan';
 import { formatDurationPrecise } from '../../utils/helpers';
 import { useSolver } from '../../hooks/useSolver';
 import { SpeedSelector } from './SpeedSelector';
@@ -60,13 +61,13 @@ export const SolverControls: React.FC = () => {
   const progressPct = totalMoves > 0 ? Math.round((completedCount / totalMoves) * 100) : 0;
   const estRemainingMs = estimateRemainingTimeMs(remainingSolutionMoves, selectedSpeed);
 
-  const isRunning = solverStatus === 'running';
+  const isRunning = solverStatus === 'running' || solverStatus === 'ready';
   const isPaused = solverStatus === 'paused';
-  const isCalculating = solverStatus === 'calculating';
+  const isCalculating = solverStatus === 'calculating' || solverStatus === 'verifying';
   const hasSolution = totalMoves > 0;
 
   const canAutoSolve =
-    isCubeValid && !isCubeSolved && !isScrambling && !isCalculating && !isRunning && !isAnimating;
+    isCubeValid && !isCubeSolved && !isScrambling && !isActiveSolverStatus(solverStatus) && !isAnimating;
   const canStepForward =
     hasSolution &&
     solutionIndex < totalMoves &&
@@ -85,7 +86,10 @@ export const SolverControls: React.FC = () => {
     if (solverStatus === 'calculating') {
       return { label: 'CALCULATING', cls: 'bg-[#E7B45C]/15 text-[#E7B45C] border-[#E7B45C]/35' };
     }
-    if (solverStatus === 'running') {
+    if (solverStatus === 'verifying') {
+      return { label: 'VERIFYING', cls: 'bg-[#E7B45C]/15 text-[#E7B45C] border-[#E7B45C]/35' };
+    }
+    if (solverStatus === 'running' || solverStatus === 'ready') {
       return { label: 'SOLVING', cls: 'bg-[#27C997]/15 text-[#27C997] border-[#27C997]/35' };
     }
     if (solverStatus === 'paused') {

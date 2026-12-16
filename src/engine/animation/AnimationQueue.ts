@@ -6,6 +6,7 @@ export interface QueuedMove {
   move: Move;
   mode: AnimationMode;
   solutionIndex?: number;
+  sessionId?: string;
 }
 
 let queueIdCounter = 0;
@@ -13,7 +14,8 @@ let queueIdCounter = 0;
 export function createQueuedMove(
   move: Move,
   mode: AnimationMode,
-  solutionIndex?: number
+  solutionIndex?: number,
+  sessionId?: string
 ): QueuedMove {
   queueIdCounter += 1;
   return {
@@ -21,5 +23,6 @@ export function createQueuedMove(
     move,
     mode,
     solutionIndex,
+    sessionId,
   };
 }

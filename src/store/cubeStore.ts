@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { HINT_INTERVAL_SECONDS, type Move } from '../utils/constants';
+import { animationController } from '../engine/animation/AnimationController';
 import { createQueuedMove, type QueuedMove } from '../engine/animation/AnimationQueue';
+import { devAssert, logSolveEvent } from '../engine/animation/SolveSessionDebug';
 import {
   clearHistory,
   popRedoMove,
@@ -22,6 +24,16 @@ import { requestHintForState, type HintRecommendation } from '../engine/hints/Hi
 import { HintScheduler } from '../engine/hints/HintScheduler';
 import { verifySolution } from '../engine/solver/SolutionManager';
 import { optimizeMoveSequence } from '../engine/solver/SolutionOptimizer';
+import {
+  createFrozenSolutionPlan,
+  createSolveSessionId,
+  isActiveSolverStatus,
+  isBusySolverStatus,
+  isValidSolverTransition,
+  updateSolutionPlanProgress,
+  type SolutionPlan,
+  type SolverStatus,
+} from '../engine/solver/SolutionPlan';
 import type { SolutionAnalysis } from '../engine/solver/SolverAdapter';
 import {
   SolverCancelledError,
@@ -30,14 +42,7 @@ import {
 } from '../engine/solver/SolverWorker';
 import { useSettingsStore } from './settingsStore';
 
-export type SolverStatus =
-  | 'idle'
-  | 'calculating'
-  | 'running'
-  | 'paused'
-  | 'stopped'
-  | 'completed'
-  | 'error';
+export type { SolutionPlan, SolverStatus };
 
 export type HintStatus =
   | 'idle'
@@ -73,7 +78,7 @@ export interface CubeStoreState {
   redoHistory: MoveHistoryEntry[];
   scrambleSequence: Move[];
 
-  // Animation queue (sole gatekeeper for sequential execution)
+  // Animation queue & single active lock
   activeAnimation: ActiveQueuedMove | null;
   animationQueue: ActiveQueuedMove[];
   isAnimating: boolean;
@@ -83,10 +88,12 @@ export interface CubeStoreState {
   scrambleTotalMoves: number;
   scrambleCompletedMoves: number;
 
-  // Auto-solver state
+  // Auto-solver state & frozen immutable solution plan
   solverStatus: SolverStatus;
   solverStageLabel: SolverStageLabel;
   solverError: string | null;
+  solutionPlan: SolutionPlan | null;
+  activeSolveSessionId: string | null;
   currentSolution: Move[];
   solutionInitialState: CubeState | null;
   solutionIndex: number;
@@ -160,6 +167,26 @@ function cancelActiveSolveRequest() {
   }
 }
 
+function assertTransition(from: SolverStatus, to: SolverStatus, sessionId?: string | null) {
+  devAssert(
+    isValidSolverTransition(from, to),
+    `Invalid solver state transition: "${from}" -> "${to}".`,
+    {
+      sessionId: sessionId ?? undefined,
+      fromState: from,
+      toState: to,
+    }
+  );
+  if (from !== to) {
+    logSolveEvent({
+      type: 'state_transition',
+      sessionId: sessionId ?? undefined,
+      fromState: from,
+      toState: to,
+    });
+  }
+}
+
 /**
  * Computes a mathematically verified upper-bound move count from move history
  * without ever supplying the history moves as a solution.
@@ -197,12 +224,41 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
     return hintSchedulerInstance;
   };
 
+  /**
+   * Starts a single move immediately if no active lock exists, acquiring the authoritative
+   * CubeAnimationController lock. Never used to enqueue multiple solver moves at once.
+   */
+  const startSingleMove = (move: ActiveQueuedMove) => {
+    animationController.acquireLock(move);
+    logSolveEvent({
+      type: 'animation_start',
+      sessionId: move.sessionId,
+      moveIndex: move.solutionIndex,
+      move: move.move,
+      moveId: move.id,
+    });
+    set({
+      activeAnimation: move,
+      animationQueue: [],
+      isAnimating: true,
+    });
+  };
+
   const enqueueMoves = (moves: ActiveQueuedMove[], replaceQueue = false) => {
     const state = get();
     if (moves.length === 0) return;
 
     if (replaceQueue) {
+      animationController.forceReset();
       const [first, ...rest] = moves;
+      animationController.acquireLock(first);
+      logSolveEvent({
+        type: 'animation_start',
+        sessionId: first.sessionId,
+        moveIndex: first.solutionIndex,
+        move: first.move,
+        moveId: first.id,
+      });
       set({
         activeAnimation: first,
         animationQueue: rest,
@@ -213,6 +269,14 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
 
     if (!state.activeAnimation) {
       const [first, ...rest] = moves;
+      animationController.acquireLock(first);
+      logSolveEvent({
+        type: 'animation_start',
+        sessionId: first.sessionId,
+        moveIndex: first.solutionIndex,
+        move: first.move,
+        moveId: first.id,
+      });
       set({
         activeAnimation: first,
         animationQueue: rest,
@@ -223,6 +287,18 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         animationQueue: [...state.animationQueue, ...moves],
       });
     }
+  };
+
+  const buildSolverMoveFromPlan = (plan: SolutionPlan, index: number): ActiveQueuedMove => {
+    devAssert(
+      index >= 0 && index < plan.totalMoves,
+      `Queue index ${index} out of range [0, ${plan.totalMoves}).`,
+      { sessionId: plan.sessionId, moveIndex: index, solutionLength: plan.totalMoves }
+    );
+    return {
+      ...createQueuedMove(plan.moves[index], 'solver', index, plan.sessionId),
+      historyOp: 'normal',
+    };
   };
 
   return {
@@ -247,6 +323,8 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
     solverStatus: 'idle',
     solverStageLabel: 'Idle',
     solverError: null,
+    solutionPlan: null,
+    activeSolveSessionId: null,
     currentSolution: [],
     solutionInitialState: null,
     solutionIndex: 0,
@@ -270,21 +348,25 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
     executeManualMove: (move) => {
       const state = get();
       if (!state.isCubeValid) return;
-      if (
-        state.isScrambling ||
-        state.solverStatus === 'calculating' ||
-        state.solverStatus === 'running'
-      ) {
+      if (state.isScrambling || isBusySolverStatus(state.solverStatus)) {
         return;
       }
 
-      // Invalidate any stale solution & hint immediately
+      // If paused mid-move, block conflicting manual turns until resumed or stopped
+      if (state.solverStatus === 'paused' && state.activeAnimation) {
+        return;
+      }
+
       cancelActiveHintRequest();
       const shouldResetSolver =
         state.solverStatus === 'paused' ||
         state.solverStatus === 'stopped' ||
         state.solverStatus === 'completed' ||
         state.solverStatus === 'error';
+
+      if (shouldResetSolver) {
+        assertTransition(state.solverStatus, 'idle', state.activeSolveSessionId);
+      }
 
       const queued: ActiveQueuedMove = {
         ...createQueuedMove(move, 'manual'),
@@ -301,6 +383,8 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
               solverStatus: 'idle',
               solverStageLabel: 'Idle',
               solverError: null,
+              solutionPlan: null,
+              activeSolveSessionId: null,
               currentSolution: [],
               solutionInitialState: null,
               solutionIndex: 0,
@@ -321,10 +405,106 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         return;
       }
 
+      // Reject duplicate move completion strictly
+      if (animationController.hasCommitted(queuedMove.id)) {
+        devAssert(false, `Duplicate move completion for "${queuedMove.id}" (${queuedMove.move}).`, {
+          moveId: queuedMove.id,
+          move: queuedMove.move,
+          sessionId: queuedMove.sessionId,
+          moveIndex: queuedMove.solutionIndex,
+        });
+        return;
+      }
+
+      // Validate active solving session invariants BEFORE mutating mathematical state
+      if (queuedMove.mode === 'solver') {
+        const plan = state.solutionPlan;
+        devAssert(
+          plan !== null && queuedMove.sessionId === plan.sessionId,
+          `Invalid solver session ID on move commit: "${queuedMove.sessionId}" vs active "${plan?.sessionId}".`,
+          {
+            moveId: queuedMove.id,
+            move: queuedMove.move,
+            sessionId: queuedMove.sessionId,
+          }
+        );
+
+        if (
+          !plan ||
+          queuedMove.sessionId !== plan.sessionId ||
+          (state.solverStatus !== 'running' && state.solverStatus !== 'paused')
+        ) {
+          animationController.releaseLock(queuedMove.id);
+          return;
+        }
+
+        devAssert(
+          queuedMove.solutionIndex === plan.currentIndex &&
+            queuedMove.solutionIndex >= 0 &&
+            queuedMove.solutionIndex < plan.totalMoves,
+          `Solver move index mismatch or out of range: move.solutionIndex=${queuedMove.solutionIndex}, plan.currentIndex=${plan.currentIndex}, total=${plan.totalMoves}.`,
+          {
+            sessionId: plan.sessionId,
+            moveIndex: queuedMove.solutionIndex,
+            move: queuedMove.move,
+            solutionLength: plan.totalMoves,
+          }
+        );
+
+        devAssert(
+          queuedMove.move === plan.moves[plan.currentIndex],
+          `Solver move mismatch at index ${plan.currentIndex}: executed "${queuedMove.move}", expected "${plan.moves[plan.currentIndex]}".`,
+          {
+            sessionId: plan.sessionId,
+            moveIndex: plan.currentIndex,
+            move: queuedMove.move,
+          }
+        );
+      }
+
+      if (queuedMove.mode === 'step') {
+        const plan = state.solutionPlan;
+        devAssert(
+          plan !== null && queuedMove.sessionId === plan.sessionId,
+          `Step move references invalid or stale session "${queuedMove.sessionId}".`,
+          { moveId: queuedMove.id, move: queuedMove.move, sessionId: queuedMove.sessionId }
+        );
+        if (!plan || queuedMove.sessionId !== plan.sessionId) {
+          animationController.releaseLock(queuedMove.id);
+          return;
+        }
+      }
+
+      // Acquire idempotent commit mark and release animation lock
+      const committedFirstTime = animationController.markCommittedOnce(
+        queuedMove.id,
+        queuedMove.move,
+        queuedMove.sessionId,
+        queuedMove.solutionIndex
+      );
+      if (!committedFirstTime) return;
+
+      logSolveEvent({
+        type: 'animation_complete',
+        sessionId: queuedMove.sessionId,
+        moveIndex: queuedMove.solutionIndex,
+        move: queuedMove.move,
+        moveId: queuedMove.id,
+      });
+
       const nextCubeState = applyMove(state.cubeState, queuedMove.move);
       const validation = validateCubeState(nextCubeState);
       const solved = validation.valid && isCubeStateSolved(nextCubeState);
       const nextVersion = state.cubeVersion + 1;
+
+      logSolveEvent({
+        type: 'move_committed',
+        sessionId: queuedMove.sessionId,
+        cubeVersion: nextVersion,
+        moveIndex: queuedMove.solutionIndex,
+        move: queuedMove.move,
+        moveId: queuedMove.id,
+      });
 
       // Update move history
       let nextPast = state.moveHistory;
@@ -374,64 +554,95 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         }
       }
 
-      // Update solver progress
+      // Update frozen solutionPlan progress WITHOUT ever mutating moves
       let nextSolverStatus = state.solverStatus;
       let nextSolverError = state.solverError;
+      let nextPlan = state.solutionPlan;
       let nextSolutionIndex = state.solutionIndex;
       let nextCompletedSolution = state.completedSolutionMoves;
       let nextRemainingSolution = state.remainingSolutionMoves;
       let nextSolveElapsed = state.solveElapsedMs;
       let nextLastSummary = state.lastSolveSummary;
 
-      if (queuedMove.mode === 'solver' || queuedMove.mode === 'step') {
+      let nextActive: ActiveQueuedMove | null = null;
+      let nextQueue = state.animationQueue;
+
+      if ((queuedMove.mode === 'solver' || queuedMove.mode === 'step') && state.solutionPlan) {
+        const plan = state.solutionPlan;
         if (queuedMove.stepDirection === 'backward') {
-          nextSolutionIndex = Math.max(0, state.solutionIndex - 1);
+          nextSolutionIndex = Math.max(0, plan.currentIndex - 1);
         } else {
-          nextSolutionIndex = Math.min(state.currentSolution.length, state.solutionIndex + 1);
+          nextSolutionIndex = Math.min(plan.totalMoves, plan.currentIndex + 1);
         }
-        nextCompletedSolution = state.currentSolution.slice(0, nextSolutionIndex);
-        nextRemainingSolution = state.currentSolution.slice(nextSolutionIndex);
+
+        nextPlan = updateSolutionPlanProgress(plan, { currentIndex: nextSolutionIndex });
+        nextCompletedSolution = [...plan.moves.slice(0, nextSolutionIndex)];
+        nextRemainingSolution = [...plan.moves.slice(nextSolutionIndex)];
 
         if (state.solveStartedAt !== null) {
           nextSolveElapsed = Date.now() - state.solveStartedAt;
         }
 
-        // Check final completion on auto-solve
-        if (
-          queuedMove.mode === 'solver' &&
-          nextSolutionIndex >= state.currentSolution.length &&
-          state.animationQueue.length === 0
-        ) {
-          if (solved) {
-            nextSolverStatus = 'completed';
-            const durationMs =
-              state.solveStartedAt !== null ? Date.now() - state.solveStartedAt : nextSolveElapsed;
-            nextSolveElapsed = durationMs;
-            nextLastSummary = {
-              moveCount: state.currentSolution.length,
-              durationMs,
-              verified: true,
-            };
-            settings.recordCompletedSolve(durationMs);
-          } else {
-            nextSolverStatus = 'error';
-            nextSolverError =
-              'Post-solve mathematical verification failed: cube is not in the solved state.';
+        if (queuedMove.mode === 'solver') {
+          if (nextSolutionIndex >= plan.totalMoves) {
+            if (solved && validation.valid) {
+              assertTransition(state.solverStatus, 'completed', plan.sessionId);
+              nextSolverStatus = 'completed';
+              nextPlan = updateSolutionPlanProgress(nextPlan, { status: 'completed' });
+              const durationMs =
+                state.solveStartedAt !== null ? Date.now() - state.solveStartedAt : nextSolveElapsed;
+              nextSolveElapsed = durationMs;
+              nextLastSummary = {
+                moveCount: plan.totalMoves,
+                durationMs,
+                verified: true,
+              };
+              settings.recordCompletedSolve(durationMs);
+              logSolveEvent({
+                type: 'session_complete',
+                sessionId: plan.sessionId,
+                cubeVersion: nextVersion,
+                solutionLength: plan.totalMoves,
+                detail: `Verified solved in ${plan.totalMoves} moves (${durationMs}ms).`,
+              });
+            } else {
+              assertTransition(state.solverStatus, 'error', plan.sessionId);
+              nextSolverStatus = 'error';
+              nextPlan = updateSolutionPlanProgress(nextPlan, { status: 'error' });
+              nextSolverError =
+                'Post-solve mathematical verification failed: cube is not in the solved state.';
+              logSolveEvent({
+                type: 'session_error',
+                sessionId: plan.sessionId,
+                cubeVersion: nextVersion,
+                detail: nextSolverError,
+              });
+            }
+          } else if (state.solverStatus === 'running') {
+            // Strictly dispatch ONLY the single next move from the frozen solutionPlan
+            nextActive = buildSolverMoveFromPlan(nextPlan, nextSolutionIndex);
+            nextQueue = [];
           }
+        }
+      } else {
+        // Non-solver queue progression (manual / scramble)
+        if (nextQueue.length > 0 && !isActiveSolverStatus(nextSolverStatus)) {
+          [nextActive, ...nextQueue] = nextQueue;
         }
       }
 
-      // Determine next active animation (respect solver pause!)
-      let nextActive: ActiveQueuedMove | null = null;
-      let nextQueue = state.animationQueue;
-      if (
-        nextQueue.length > 0 &&
-        !(nextSolverStatus === 'paused' || nextSolverStatus === 'stopped')
-      ) {
-        [nextActive, ...nextQueue] = nextQueue;
+      if (nextActive) {
+        animationController.acquireLock(nextActive);
+        logSolveEvent({
+          type: 'animation_start',
+          sessionId: nextActive.sessionId,
+          moveIndex: nextActive.solutionIndex,
+          move: nextActive.move,
+          moveId: nextActive.id,
+        });
       }
 
-      // Hint status update
+      // Hint status update (strictly isolated from active solver sessions!)
       let nextHintStatus = state.hintStatus;
       let nextHintMove = state.hintMove;
       let nextHintCountdown = state.hintCountdown;
@@ -440,11 +651,11 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         nextHintStatus = 'solved';
         nextHintMove = null;
         nextHintCountdown = HINT_INTERVAL_SECONDS;
-      } else if (nextIsScrambling) {
+      } else if (nextIsScrambling || isActiveSolverStatus(nextSolverStatus)) {
         nextHintStatus = 'paused';
-        nextHintMove = null;
-      } else if (nextSolverStatus === 'running' || nextSolverStatus === 'calculating') {
-        nextHintStatus = 'paused';
+        if (nextIsScrambling) {
+          nextHintMove = null;
+        }
       } else if (queuedMove.mode === 'manual' || queuedMove.mode === 'step' || !nextIsScrambling) {
         nextHintMove = null;
         nextHintCountdown = HINT_INTERVAL_SECONDS;
@@ -470,6 +681,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
 
         solverStatus: nextSolverStatus,
         solverError: nextSolverError,
+        solutionPlan: nextPlan,
         solutionIndex: nextSolutionIndex,
         completedSolutionMoves: nextCompletedSolution,
         remainingSolutionMoves: nextRemainingSolution,
@@ -483,7 +695,12 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
 
       get().syncHintScheduler();
 
-      if (queuedMove.autoFollowHint && !solved && validation.valid) {
+      if (
+        queuedMove.autoFollowHint &&
+        !solved &&
+        validation.valid &&
+        !isActiveSolverStatus(nextSolverStatus)
+      ) {
         get().requestHintNow();
       }
     },
@@ -493,8 +710,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
       if (
         state.isAnimating ||
         state.isScrambling ||
-        state.solverStatus === 'calculating' ||
-        state.solverStatus === 'running' ||
+        isBusySolverStatus(state.solverStatus) ||
         state.moveHistory.length === 0
       ) {
         return;
@@ -503,13 +719,19 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
       const lastEntry = state.moveHistory[state.moveHistory.length - 1];
       const inverse = invertMove(lastEntry.move);
       cancelActiveHintRequest();
+      if (state.solverStatus !== 'idle') {
+        assertTransition(state.solverStatus, 'idle', state.activeSolveSessionId);
+      }
 
       set({
         hintMove: null,
         hintCountdown: HINT_INTERVAL_SECONDS,
         hintPreviewPlaying: false,
         solverStatus: 'idle',
+        solverStageLabel: 'Idle',
         solverError: null,
+        solutionPlan: null,
+        activeSolveSessionId: null,
         currentSolution: [],
         solutionInitialState: null,
         solutionIndex: 0,
@@ -532,8 +754,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
       if (
         state.isAnimating ||
         state.isScrambling ||
-        state.solverStatus === 'calculating' ||
-        state.solverStatus === 'running' ||
+        isBusySolverStatus(state.solverStatus) ||
         state.redoHistory.length === 0
       ) {
         return;
@@ -541,13 +762,19 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
 
       const nextEntry = state.redoHistory[0];
       cancelActiveHintRequest();
+      if (state.solverStatus !== 'idle') {
+        assertTransition(state.solverStatus, 'idle', state.activeSolveSessionId);
+      }
 
       set({
         hintMove: null,
         hintCountdown: HINT_INTERVAL_SECONDS,
         hintPreviewPlaying: false,
         solverStatus: 'idle',
+        solverStageLabel: 'Idle',
         solverError: null,
+        solutionPlan: null,
+        activeSolveSessionId: null,
         currentSolution: [],
         solutionInitialState: null,
         solutionIndex: 0,
@@ -569,8 +796,14 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
       cancelActiveSolveRequest();
       cancelActiveHintRequest();
       getHintScheduler().stop();
+      animationController.forceReset();
 
-      const nextVersion = get().cubeVersion + 1;
+      const prev = get();
+      if (prev.solverStatus !== 'idle') {
+        assertTransition(prev.solverStatus, 'idle', prev.activeSolveSessionId);
+      }
+
+      const nextVersion = prev.cubeVersion + 1;
       set({
         cubeState: createSolvedCubeState(),
         cubeVersion: nextVersion,
@@ -591,6 +824,8 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         solverStatus: 'idle',
         solverStageLabel: 'Idle',
         solverError: null,
+        solutionPlan: null,
+        activeSolveSessionId: null,
         currentSolution: [],
         solutionInitialState: null,
         solutionIndex: 0,
@@ -614,11 +849,17 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
       cancelActiveSolveRequest();
       cancelActiveHintRequest();
       getHintScheduler().stop();
+      animationController.forceReset();
+
+      const prev = get();
+      if (prev.solverStatus !== 'idle') {
+        assertTransition(prev.solverStatus, 'idle', prev.activeSolveSessionId);
+      }
 
       const sequence = generateScrambleSequence(clampedLength);
       useSettingsStore.getState().recordScramble();
 
-      const nextVersion = get().cubeVersion + 1;
+      const nextVersion = prev.cubeVersion + 1;
       const queuedMoves: ActiveQueuedMove[] = sequence.map((mv) => ({
         ...createQueuedMove(mv, 'scramble'),
         historyOp: 'normal',
@@ -639,6 +880,8 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         solverStatus: 'idle',
         solverStageLabel: 'Idle',
         solverError: null,
+        solutionPlan: null,
+        activeSolveSessionId: null,
         currentSolution: [],
         solutionInitialState: null,
         solutionIndex: 0,
@@ -663,7 +906,6 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
       const state = get();
       if (!state.isScrambling) return;
 
-      // Clear remaining queued scramble moves; keep active move finishing or keep current state cleanly
       set({
         animationQueue: [],
         isScrambling: false,
@@ -675,9 +917,18 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
 
     startAutoSolve: async () => {
       const state = get();
-      if (state.isScrambling || state.isAnimating) return;
+      // Reject duplicate/concurrent Auto Solve calls strictly without corrupting active session
+      if (
+        state.isScrambling ||
+        state.isAnimating ||
+        state.activeAnimation !== null ||
+        isActiveSolverStatus(state.solverStatus)
+      ) {
+        return;
+      }
 
       if (!state.isCubeValid) {
+        assertTransition(state.solverStatus, 'error', null);
         set({
           solverStatus: 'error',
           solverStageLabel: 'Error',
@@ -687,9 +938,12 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
       }
 
       if (state.isCubeSolved) {
+        assertTransition(state.solverStatus, 'completed', null);
         set({
           solverStatus: 'completed',
           solverStageLabel: 'Ready to solve',
+          solutionPlan: null,
+          activeSolveSessionId: null,
           currentSolution: [],
           completedSolutionMoves: [],
           remainingSolutionMoves: [],
@@ -698,18 +952,29 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         return;
       }
 
+      // Isolate solver session completely from Hint Engine
       cancelActiveSolveRequest();
       cancelActiveHintRequest();
       getHintScheduler().pause();
 
+      const sessionId = createSolveSessionId();
       const targetVersion = state.cubeVersion;
       const snapshotState = cloneCubeState(state.cubeState);
       const historyUpperBound = computeHistoryUpperBound(snapshotState, state.moveHistory);
       const solverStrategy = useSettingsStore.getState().solverStrategy;
 
+      assertTransition(state.solverStatus, 'calculating', sessionId);
+      logSolveEvent({
+        type: 'session_start',
+        sessionId,
+        cubeVersion: targetVersion,
+      });
+
       const req = solverWorkerClient.solve({
         state: snapshotState,
         cubeVersion: targetVersion,
+        purpose: 'autosolve',
+        sessionId,
         solverOptions: {
           mode: solverStrategy,
           optimalBudgetMs: 500,
@@ -717,10 +982,21 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         },
         onStatus: (label) => {
           const cur = get();
-          if (cur.cubeVersion === targetVersion && cur.solverStatus === 'calculating') {
+          if (
+            cur.activeSolveSessionId === sessionId &&
+            cur.cubeVersion === targetVersion &&
+            cur.solverStatus === 'calculating'
+          ) {
             set({ solverStageLabel: label });
           }
         },
+      });
+
+      logSolveEvent({
+        type: 'solver_invoked',
+        sessionId,
+        cubeVersion: targetVersion,
+        solverInvocationCount: solverWorkerClient.getInvocationStats().bySession[sessionId] ?? 1,
       });
 
       activeSolveCancel = req.cancel;
@@ -729,6 +1005,13 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         solverStatus: 'calculating',
         solverStageLabel: 'Preparing cube',
         solverError: null,
+        activeSolveSessionId: sessionId,
+        solutionPlan: null,
+        currentSolution: [],
+        solutionInitialState: null,
+        solutionIndex: 0,
+        completedSolutionMoves: [],
+        remainingSolutionMoves: [],
         solveRequestId: req.requestId,
         hintStatus: 'paused',
         hintPreviewPlaying: false,
@@ -740,8 +1023,9 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         activeSolveCancel = null;
 
         const latest = get();
-        // Discard stale response if cube mutated or user cancelled/changed mode
+        // Discard stale response if cube mutated, session changed, or cancelled
         if (
+          latest.activeSolveSessionId !== sessionId ||
           latest.cubeVersion !== response.cubeVersion ||
           latest.solverStatus !== 'calculating' ||
           latest.solveRequestId !== req.requestId
@@ -749,21 +1033,86 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
           return;
         }
 
-        if (!verifySolution(snapshotState, response.moves)) {
+        // STEP 3: Explicit VERIFYING state
+        assertTransition('calculating', 'verifying', sessionId);
+        set({
+          solverStatus: 'verifying',
+          solverStageLabel: 'Verifying solution',
+        });
+
+        logSolveEvent({
+          type: 'solution_calculated',
+          sessionId,
+          cubeVersion: targetVersion,
+          solutionLength: response.moves.length,
+          solutionSequence: response.moves,
+          solverInvocationCount: solverWorkerClient.getInvocationStats().bySession[sessionId] ?? 1,
+        });
+
+        const verified = verifySolution(snapshotState, response.moves);
+        logSolveEvent({
+          type: 'solution_verified',
+          sessionId,
+          cubeVersion: targetVersion,
+          solutionLength: response.moves.length,
+          detail: verified ? 'verified' : 'failed',
+        });
+
+        if (!verified) {
+          assertTransition('verifying', 'error', sessionId);
           set({
             solverStatus: 'error',
             solverStageLabel: 'Error',
             solverError: 'Solver produced a solution that failed independent state verification.',
           });
+          logSolveEvent({
+            type: 'session_error',
+            sessionId,
+            cubeVersion: targetVersion,
+            detail: 'Independent solution verification failed.',
+          });
           return;
         }
 
-        if (response.moves.length === 0) {
+        // Verify once more that session was not aborted during synchronous check
+        const preFreeze = get();
+        if (
+          preFreeze.activeSolveSessionId !== sessionId ||
+          preFreeze.cubeVersion !== targetVersion ||
+          preFreeze.solverStatus !== 'verifying'
+        ) {
+          return;
+        }
+
+        // STEP 4: Freeze the immutable solutionPlan in READY state
+        const invocationCount = solverWorkerClient.getInvocationStats().bySession[sessionId] ?? 1;
+        devAssert(
+          invocationCount === 1,
+          `Expected exactly 1 solver invocation for session "${sessionId}", got ${invocationCount}.`,
+          { sessionId, solverInvocationCount: invocationCount }
+        );
+
+        const frozenPlan = createFrozenSolutionPlan({
+          sessionId,
+          initialState: snapshotState,
+          initialVersion: targetVersion,
+          moves: response.moves,
+          status: 'ready',
+          solverInvocationCount: invocationCount,
+          analysis: response.analysis,
+        });
+
+        assertTransition('verifying', 'ready', sessionId);
+
+        if (frozenPlan.totalMoves === 0) {
+          assertTransition('ready', 'completed', sessionId);
+          const completedPlan = updateSolutionPlanProgress(frozenPlan, { status: 'completed' });
           set({
             solverStatus: 'completed',
             solverStageLabel: 'Ready to solve',
+            solutionPlan: completedPlan,
             currentSolution: [],
-            solutionInitialState: snapshotState,
+            solutionInitialState: completedPlan.initialState,
             solutionIndex: 0,
             completedSolutionMoves: [],
             remainingSolutionMoves: [],
@@ -773,37 +1122,47 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
           return;
         }
 
-        const queuedMoves: ActiveQueuedMove[] = response.moves.map((mv, idx) => ({
-          ...createQueuedMove(mv, 'solver', idx),
-          historyOp: 'normal',
-        }));
+        // STEP 5: Transition READY -> RUNNING and start ONLY move index 0 from frozenPlan
+        assertTransition('ready', 'running', sessionId);
+        const runningPlan = updateSolutionPlanProgress(frozenPlan, { status: 'running' });
+        const firstMove = buildSolverMoveFromPlan(runningPlan, 0);
 
         set({
           solverStatus: 'running',
           solverStageLabel: 'Ready to solve',
           solverError: null,
-          currentSolution: response.moves,
-          solutionInitialState: snapshotState,
+          solutionPlan: runningPlan,
+          currentSolution: [...runningPlan.moves],
+          solutionInitialState: runningPlan.initialState,
           solutionIndex: 0,
           completedSolutionMoves: [],
-          remainingSolutionMoves: response.moves,
+          remainingSolutionMoves: [...runningPlan.moves],
           solutionAnalysis: response.analysis,
           solveStartedAt: Date.now(),
           solveElapsedMs: 0,
         });
 
-        enqueueMoves(queuedMoves, true);
+        startSingleMove(firstMove);
       } catch (err) {
         activeSolveCancel = null;
         if (err instanceof SolverCancelledError) {
           return;
         }
         const latest = get();
-        if (latest.cubeVersion !== targetVersion) return;
+        if (latest.activeSolveSessionId !== sessionId || latest.cubeVersion !== targetVersion) {
+          return;
+        }
+        assertTransition(latest.solverStatus, 'error', sessionId);
         set({
           solverStatus: 'error',
           solverStageLabel: 'Error',
           solverError: err instanceof Error ? err.message : 'Solver failed unexpectedly.',
+        });
+        logSolveEvent({
+          type: 'session_error',
+          sessionId,
+          cubeVersion: targetVersion,
+          detail: err instanceof Error ? err.message : 'Solver error',
         });
         get().syncHintScheduler();
       }
@@ -811,8 +1170,9 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
 
     pauseSolver: () => {
       const state = get();
-      if (state.solverStatus === 'calculating') {
+      if (state.solverStatus === 'calculating' || state.solverStatus === 'verifying') {
         cancelActiveSolveRequest();
+        assertTransition(state.solverStatus, 'stopped', state.activeSolveSessionId);
         set({
           solverStatus: 'stopped',
           solverStageLabel: 'Cancelled',
@@ -820,9 +1180,17 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         get().syncHintScheduler();
         return;
       }
-      if (state.solverStatus !== 'running') return;
+
+      if (state.solverStatus !== 'running' && state.solverStatus !== 'ready') return;
+
+      assertTransition(state.solverStatus, 'paused', state.activeSolveSessionId);
+      const nextPlan = state.solutionPlan
+        ? updateSolutionPlanProgress(state.solutionPlan, { status: 'paused' })
+        : null;
+
       set({
         solverStatus: 'paused',
+        solutionPlan: nextPlan,
         solveElapsedMs:
           state.solveStartedAt !== null ? Date.now() - state.solveStartedAt : state.solveElapsedMs,
       });
@@ -830,44 +1198,63 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
 
     resumeSolver: () => {
       const state = get();
-      if (state.solverStatus !== 'paused') return;
-      const remaining = state.currentSolution.slice(state.solutionIndex);
-      if (remaining.length === 0) return;
+      const plan = state.solutionPlan;
+      if (state.solverStatus !== 'paused' || !plan) return;
+      if (plan.currentIndex >= plan.totalMoves) return;
 
-      const queuedMoves: ActiveQueuedMove[] = remaining.map((mv, offset) => ({
-        ...createQueuedMove(mv, 'solver', state.solutionIndex + offset),
-        historyOp: 'normal',
-      }));
+      assertTransition('paused', 'running', plan.sessionId);
+      const runningPlan = updateSolutionPlanProgress(plan, { status: 'running' });
 
       set({
         solverStatus: 'running',
+        solutionPlan: runningPlan,
         solveStartedAt: Date.now() - state.solveElapsedMs,
         hintStatus: 'paused',
       });
       getHintScheduler().pause();
 
-      if (!state.activeAnimation) {
-        enqueueMoves(queuedMoves, true);
-      } else {
-        set({ animationQueue: queuedMoves });
+      if (state.activeAnimation) {
+        // Paused mid-move: resume the exact in-flight MoveAnimation without duplicating or enqueuing!
+        devAssert(
+          state.activeAnimation.mode === 'solver' &&
+            state.activeAnimation.sessionId === runningPlan.sessionId &&
+            state.activeAnimation.solutionIndex === runningPlan.currentIndex,
+          `Active animation mismatch on resume: expected index ${runningPlan.currentIndex}, got ${state.activeAnimation.solutionIndex}.`,
+          {
+            sessionId: runningPlan.sessionId,
+            moveIndex: runningPlan.currentIndex,
+            moveId: state.activeAnimation.id,
+          }
+        );
+        return;
       }
+
+      // No move currently in flight -> dispatch ONLY the single next move from frozenPlan
+      const nextMove = buildSolverMoveFromPlan(runningPlan, runningPlan.currentIndex);
+      startSingleMove(nextMove);
     },
 
     stopSolver: () => {
       const state = get();
       cancelActiveSolveRequest();
-      if (
-        state.solverStatus !== 'running' &&
-        state.solverStatus !== 'paused' &&
-        state.solverStatus !== 'calculating'
-      ) {
+      if (!isActiveSolverStatus(state.solverStatus)) {
         return;
       }
+
+      assertTransition(state.solverStatus, 'stopped', state.activeSolveSessionId);
+      animationController.forceReset();
+
+      const stoppedPlan = state.solutionPlan
+        ? updateSolutionPlanProgress(state.solutionPlan, { status: 'stopped' })
+        : null;
 
       set({
         solverStatus: 'stopped',
         solverStageLabel: 'Cancelled',
+        solutionPlan: stoppedPlan,
+        activeAnimation: null,
         animationQueue: [],
+        isAnimating: false,
         solveElapsedMs:
           state.solveStartedAt !== null ? Date.now() - state.solveStartedAt : state.solveElapsedMs,
       });
@@ -876,20 +1263,26 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
 
     restartSolver: () => {
       const state = get();
-      if (!state.solutionInitialState || state.currentSolution.length === 0) return;
-      if (state.isAnimating && state.solverStatus === 'running') {
-        // Clear pending queue first
-      }
+      const plan = state.solutionPlan;
+      if (!plan || plan.totalMoves === 0) return;
+      if (state.solverStatus === 'calculating' || state.solverStatus === 'verifying') return;
+
       cancelActiveSolveRequest();
       cancelActiveHintRequest();
       getHintScheduler().pause();
+      animationController.forceReset();
 
-      const restored = cloneCubeState(state.solutionInitialState);
+      assertTransition(state.solverStatus, 'ready', plan.sessionId);
+      assertTransition('ready', 'running', plan.sessionId);
+
+      // Reuse EXACT frozen solutionPlan without recalculating!
+      const restartedPlan = updateSolutionPlanProgress(plan, {
+        currentIndex: 0,
+        status: 'running',
+      });
+      const restored = cloneCubeState(restartedPlan.initialState);
       const nextVersion = state.cubeVersion + 1;
-      const queuedMoves: ActiveQueuedMove[] = state.currentSolution.map((mv, idx) => ({
-        ...createQueuedMove(mv, 'solver', idx),
-        historyOp: 'normal',
-      }));
+      const firstMove = buildSolverMoveFromPlan(restartedPlan, 0);
 
       set({
         cubeState: restored,
@@ -902,9 +1295,10 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         isAnimating: false,
         solverStatus: 'running',
         solverError: null,
+        solutionPlan: restartedPlan,
         solutionIndex: 0,
         completedSolutionMoves: [],
-        remainingSolutionMoves: [...state.currentSolution],
+        remainingSolutionMoves: [...restartedPlan.moves],
         solveStartedAt: Date.now(),
         solveElapsedMs: 0,
         lastSolveSummary: null,
@@ -912,28 +1306,28 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         hintStatus: 'paused',
       });
 
-      enqueueMoves(queuedMoves, true);
+      startSingleMove(firstMove);
     },
 
     stepForward: () => {
       const state = get();
-      if (state.isAnimating) return;
+      const plan = state.solutionPlan;
+      if (state.isAnimating || state.activeAnimation !== null || !plan) return;
       if (state.solverStatus !== 'paused' && state.solverStatus !== 'stopped') return;
-      if (state.solutionIndex >= state.currentSolution.length) return;
+      if (plan.currentIndex >= plan.totalMoves) return;
 
-      const move = state.currentSolution[state.solutionIndex];
-      enqueueMoves([
-        {
-          ...createQueuedMove(move, 'step', state.solutionIndex),
-          historyOp: 'normal',
-          stepDirection: 'forward',
-        },
-      ]);
+      const move = plan.moves[plan.currentIndex];
+      startSingleMove({
+        ...createQueuedMove(move, 'step', plan.currentIndex, plan.sessionId),
+        historyOp: 'normal',
+        stepDirection: 'forward',
+      });
     },
 
     stepBackward: () => {
       const state = get();
-      if (state.isAnimating) return;
+      const plan = state.solutionPlan;
+      if (state.isAnimating || state.activeAnimation !== null || !plan) return;
       if (
         state.solverStatus !== 'paused' &&
         state.solverStatus !== 'stopped' &&
@@ -941,33 +1335,34 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
       ) {
         return;
       }
-      if (state.solutionIndex <= 0) return;
+      if (plan.currentIndex <= 0) return;
 
-      const prevMove = state.currentSolution[state.solutionIndex - 1];
+      const targetIndex = plan.currentIndex - 1;
+      const prevMove = plan.moves[targetIndex];
       const inverse = invertMove(prevMove);
 
+      const nextStatus: SolverStatus =
+        state.solverStatus === 'completed' ? 'paused' : state.solverStatus;
+      if (state.solverStatus === 'completed') {
+        assertTransition('completed', 'paused', plan.sessionId);
+      }
+
       set({
-        solverStatus: state.solverStatus === 'completed' ? 'paused' : state.solverStatus,
+        solverStatus: nextStatus,
+        solutionPlan: updateSolutionPlanProgress(plan, { status: nextStatus }),
       });
 
-      enqueueMoves([
-        {
-          ...createQueuedMove(inverse, 'step', state.solutionIndex - 1),
-          historyOp: 'normal',
-          stepDirection: 'backward',
-        },
-      ]);
+      startSingleMove({
+        ...createQueuedMove(inverse, 'step', targetIndex, plan.sessionId),
+        historyOp: 'normal',
+        stepDirection: 'backward',
+      });
     },
 
     applyCurrentHint: () => {
       const state = get();
       if (!state.hintMove || !state.isCubeValid) return;
-      if (
-        state.isAnimating ||
-        state.isScrambling ||
-        state.solverStatus === 'calculating' ||
-        state.solverStatus === 'running'
-      ) {
+      if (state.isAnimating || state.isScrambling || isActiveSolverStatus(state.solverStatus)) {
         return;
       }
 
@@ -996,8 +1391,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         !state.isCubeValid ||
         state.isCubeSolved ||
         state.isScrambling ||
-        state.solverStatus === 'calculating' ||
-        state.solverStatus === 'running'
+        isActiveSolverStatus(state.solverStatus)
       ) {
         return;
       }
@@ -1024,13 +1418,12 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         .then((hint) => {
           activeHintCancel = null;
           const latest = get();
-          // Strict staleness guard: discard if cube version changed or solver took over
+          // Strict staleness guard: discard if cube version changed or solver session active
           if (
             latest.cubeVersion !== targetVersion ||
             activeHintRequestVersion !== targetVersion ||
             latest.isCubeSolved ||
-            latest.solverStatus === 'running' ||
-            latest.solverStatus === 'calculating'
+            isActiveSolverStatus(latest.solverStatus)
           ) {
             return;
           }
@@ -1069,8 +1462,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
         state.isCubeValid &&
         !state.isCubeSolved &&
         !state.isScrambling &&
-        state.solverStatus !== 'calculating' &&
-        state.solverStatus !== 'running';
+        !isActiveSolverStatus(state.solverStatus);
 
       if (!shouldRun) {
         if (state.isCubeSolved) {
@@ -1117,6 +1509,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
       cancelActiveHintRequest();
       cancelActiveSolveRequest();
       getHintScheduler().stop();
+      animationController.forceReset();
     },
 
     resetCamera: () =>
@@ -1129,12 +1522,19 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
       cancelActiveHintRequest();
       cancelActiveSolveRequest();
       getHintScheduler().stop();
+      animationController.forceReset();
       set((state) => ({
         cubeState: invalidState,
         cubeVersion: state.cubeVersion + 1,
         isCubeSolved: false,
         isCubeValid: validation.valid,
         validationErrors: validation.errors,
+        activeAnimation: null,
+        animationQueue: [],
+        isAnimating: false,
+        solverStatus: 'idle',
+        solutionPlan: null,
+        activeSolveSessionId: null,
         hintMove: null,
         hintStatus: validation.valid ? state.hintStatus : 'error',
       }));

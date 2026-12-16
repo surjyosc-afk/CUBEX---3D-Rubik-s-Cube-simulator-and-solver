@@ -67,7 +67,10 @@ export const Header: React.FC<HeaderProps> = ({
     if (solverStatus === 'calculating') {
       return { text: 'CALCULATING', cls: 'bg-[#E7B45C]/15 text-[#E7B45C] border-[#E7B45C]/35' };
     }
-    if (solverStatus === 'running') {
+    if (solverStatus === 'verifying') {
+      return { text: 'VERIFYING', cls: 'bg-[#E7B45C]/15 text-[#E7B45C] border-[#E7B45C]/35' };
+    }
+    if (solverStatus === 'running' || solverStatus === 'ready') {
       return { text: 'SOLVING', cls: 'bg-[#27C997]/15 text-[#27C997] border-[#27C997]/35' };
     }
     if (solverStatus === 'paused') {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { FACE_NORMALS, type Face, type Move, type OuterFace } from '../../utils/constants';
+import { isBusySolverStatus } from '../../engine/solver/SolutionPlan';
 import { useCubeStore } from '../../store/cubeStore';
 
 interface DragSession {
@@ -145,8 +146,7 @@ export function useFaceInteraction(onDraggingChange: (dragging: boolean) => void
       if (
         !store.isCubeValid ||
         store.isScrambling ||
-        store.solverStatus === 'calculating' ||
-        store.solverStatus === 'running'
+        isBusySolverStatus(store.solverStatus)
       ) {
         return;
       }

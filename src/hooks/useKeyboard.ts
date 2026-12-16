@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { Face, Move } from '../utils/constants';
+import { isActiveSolverStatus } from '../engine/solver/SolutionPlan';
 import { useCubeStore } from '../store/cubeStore';
 
 const FACE_KEYS = new Set<string>(['R', 'L', 'U', 'D', 'F', 'B']);
@@ -67,9 +68,9 @@ export function useKeyboard() {
         event.preventDefault();
         if (
           !store.isCubeSolved &&
-          store.solverStatus !== 'running' &&
-          store.solverStatus !== 'calculating' &&
-          !store.isScrambling
+          !isActiveSolverStatus(store.solverStatus) &&
+          !store.isScrambling &&
+          !store.isAnimating
         ) {
           void store.startAutoSolve();
         }
@@ -82,11 +83,7 @@ export function useKeyboard() {
           store.setTutorialOpen(false);
         } else if (store.isScrambling) {
           store.cancelScramble();
-        } else if (
-          store.solverStatus === 'running' ||
-          store.solverStatus === 'calculating' ||
-          store.solverStatus === 'paused'
-        ) {
+        } else if (isActiveSolverStatus(store.solverStatus)) {
           store.stopSolver();
         } else {
           store.clearHintPreview();

@@ -138,6 +138,7 @@ export function requestHintForState(
   const req = solverWorkerClient.solve({
     state,
     cubeVersion,
+    purpose: 'hint',
     solverOptions: {
       mode: 'hybrid',
       optimalBudgetMs: 350,

@@ -25,8 +25,8 @@ export const SolutionPanel: React.FC = () => {
 
       {currentSolution.length === 0 ? (
         <p className="text-xs text-[#A0A5AF] leading-relaxed">
-          {solverStatus === 'calculating'
-            ? 'Calculating verified optimal + fast solution...'
+          {solverStatus === 'calculating' || solverStatus === 'verifying'
+            ? 'Calculating and verifying optimal + fast solution...'
             : 'Press Auto Solve to compute and animate a verified solution.'}
         </p>
       ) : (

@@ -1,5 +1,6 @@
 import React, { Component, type ErrorInfo, type ReactNode, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Lightbulb, RotateCcw, Shuffle } from 'lucide-react';
+import { isActiveSolverStatus } from '../../engine/solver/SolutionPlan';
 import { useCubeStore } from '../../store/cubeStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { CameraControls } from '../controls/CameraControls';
@@ -98,7 +99,9 @@ export const MainLayout: React.FC = () => {
   const showSolutionCard =
     experienceMode === 'advanced' ||
     currentSolution.length > 0 ||
-    solverStatus === 'calculating';
+    solverStatus === 'calculating' ||
+    solverStatus === 'verifying' ||
+    solverStatus === 'ready';
 
   return (
     <div className="min-h-[100dvh] lg:h-[100dvh] bg-[#0B0C0F] text-[#F4F5F7] flex flex-col">
@@ -257,7 +260,7 @@ export const MainLayout: React.FC = () => {
 
                 <button
                   type="button"
-                  disabled={isCubeSolved || isScrambling}
+                  disabled={isCubeSolved || isScrambling || isActiveSolverStatus(solverStatus)}
                   onClick={requestHintNow}
                   className="h-10 rounded-xl bg-[#171A20] hover:bg-[#1E222B] disabled:opacity-40 border border-[#272B33] text-xs font-semibold text-[#F4F5F7] flex items-center justify-center gap-1.5 cursor-pointer"
                 >
@@ -322,7 +325,7 @@ export const MainLayout: React.FC = () => {
 
               {mobileDrawer === 'intel' && (
                 <div className="rounded-2xl bg-[#111318] border border-[#272B33] p-3.5 grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  <HintPanel />
+                  {!(experienceMode === 'beginner' && !isCubeSolved) && <HintPanel />}
                   <div className="space-y-3">
                     {showSolutionCard && <SolutionPanel />}
                     <MoveHistory />

@@ -26,11 +26,23 @@ const PHASE_LABELS: Record<WorkerPhase, SolverStageLabel> = {
   verifying: 'Verifying solution',
 };
 
+export type SolveInvocationPurpose = 'autosolve' | 'hint' | 'direct';
+
 export interface SolveRequestOptions {
   state: CubeState;
   cubeVersion: number;
+  purpose?: SolveInvocationPurpose;
+  sessionId?: string;
   solverOptions?: Pick<SolveOptions, 'mode' | 'optimalBudgetMs' | 'upperBound'>;
   onStatus?: (label: SolverStageLabel) => void;
+}
+
+export interface SolverInvocationStats {
+  total: number;
+  autosolve: number;
+  hint: number;
+  direct: number;
+  bySession: Record<string, number>;
 }
 
 export interface SolveResponse {
@@ -62,6 +74,30 @@ export class SolverWorkerClient {
   private pending = new Map<number, PendingRequest>();
   private initPromise: Promise<void> | null = null;
   private initCallbacks = new Map<number, { resolve: () => void; reject: (e: Error) => void }>();
+  private invocationStats: SolverInvocationStats = {
+    total: 0,
+    autosolve: 0,
+    hint: 0,
+    direct: 0,
+    bySession: {},
+  };
+
+  public getInvocationStats(): SolverInvocationStats {
+    return {
+      ...this.invocationStats,
+      bySession: { ...this.invocationStats.bySession },
+    };
+  }
+
+  public resetInvocationStats(): void {
+    this.invocationStats = {
+      total: 0,
+      autosolve: 0,
+      hint: 0,
+      direct: 0,
+      bySession: {},
+    };
+  }
 
   private getWorker(): Worker | null {
     if (typeof Worker === 'undefined') return null;
@@ -160,7 +196,7 @@ export class SolverWorkerClient {
     cancel: () => void;
   } {
     const requestId = this.nextRequestId++;
-    const { state, cubeVersion, solverOptions, onStatus } = options;
+    const { state, cubeVersion, solverOptions, onStatus, purpose = 'direct', sessionId } = options;
 
     onStatus?.('Validating cube');
     const validation = validateCubeState(state);
@@ -170,6 +206,13 @@ export class SolverWorkerClient {
         cancel: () => {},
         promise: Promise.reject(new Error(`Invalid cube state: ${validation.errors.join('; ')}`)),
       };
+    }
+
+    this.invocationStats.total += 1;
+    this.invocationStats[purpose] += 1;
+    if (sessionId) {
+      this.invocationStats.bySession[sessionId] =
+        (this.invocationStats.bySession[sessionId] ?? 0) + 1;
     }
 
     const worker = this.getWorker();
