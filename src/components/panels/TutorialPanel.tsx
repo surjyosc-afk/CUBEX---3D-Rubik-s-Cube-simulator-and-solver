@@ -6,6 +6,7 @@ import { FACE_COLORS, FACE_COLOR_NAMES, FACE_FULL_NAMES, FACES, type Move } from
 import { applyMove } from '../../engine/cube/CubeMoves';
 import { cubeStateToCubies } from '../../engine/cube/CubeSerializer';
 import { createSolvedCubeState, type CubeState } from '../../engine/cube/CubeState';
+import { useSettingsStore } from '../../store/settingsStore';
 import { Cubie } from '../cube/Cubie';
 import { MovePreview } from '../cube/MovePreview';
 
@@ -88,14 +89,15 @@ const TutorialDemoCube: React.FC<{
   previewMove: Move | null;
 }> = ({ demoState, previewMove }) => {
   const cubies = useMemo(() => cubeStateToCubies(demoState), [demoState]);
+  const reducedMotion = useSettingsStore((s) => s.reducedMotion);
 
   return (
     <Canvas
-      dpr={[1, 1.5]}
+      dpr={reducedMotion ? [1, 1.25] : [1, 1.5]}
       camera={{ position: [4.2, 3.4, 4.6], fov: 38 }}
       gl={{ antialias: true }}
     >
-      <color attach="background" args={['#09090d']} />
+      <color attach="background" args={['#0B0C0F']} />
       <ambientLight intensity={0.72} />
       <directionalLight position={[5, 8, 6]} intensity={1.3} />
       <directionalLight position={[-5, -4, -5]} intensity={0.4} />
@@ -103,9 +105,14 @@ const TutorialDemoCube: React.FC<{
         {cubies.map((cubie) => (
           <Cubie key={cubie.id} cubie={cubie} />
         ))}
-        {previewMove && <MovePreview move={previewMove} animate />}
+        {previewMove && <MovePreview move={previewMove} animate={!reducedMotion} />}
       </group>
-      <OrbitControls enableZoom={false} enablePan={false} autoRotate autoRotateSpeed={0.8} />
+      <OrbitControls
+        enableZoom={false}
+        enablePan={false}
+        autoRotate={!reducedMotion}
+        autoRotateSpeed={0.8}
+      />
     </Canvas>
   );
 };
@@ -130,22 +137,22 @@ export const TutorialPanel: React.FC<TutorialPanelProps> = ({ open, onClose }) =
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Interactive CUBEX Tutorial"
     >
-      <div className="w-full max-w-2xl rounded-2xl bg-zinc-900 border border-white/10 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
+      <div className="w-full max-w-2xl rounded-2xl bg-[#111318] border border-[#272B33] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#272B33]">
           <div className="flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold text-white">How to Play — Interactive Guide</h2>
+            <BookOpen className="w-4 h-4 text-[#27C997]" />
+            <h2 className="text-sm font-semibold text-[#F4F5F7]">How to Play — Interactive Guide</h2>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={handleRestartTutorial}
-              className="h-7 px-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-medium text-zinc-200 flex items-center gap-1 cursor-pointer"
+              className="h-8 px-2.5 rounded-lg bg-[#171A20] hover:bg-[#1E222B] border border-[#272B33] text-xs font-medium text-[#F4F5F7] flex items-center gap-1 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Restart</span>
@@ -153,7 +160,7 @@ export const TutorialPanel: React.FC<TutorialPanelProps> = ({ open, onClose }) =
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-[#171A20] text-[#A0A5AF] hover:text-[#F4F5F7] cursor-pointer"
               aria-label="Close tutorial"
             >
               <X className="w-4 h-4" />
@@ -163,17 +170,17 @@ export const TutorialPanel: React.FC<TutorialPanelProps> = ({ open, onClose }) =
 
         <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-5 overflow-y-auto">
           {/* Isolated 3D Demo Viewport */}
-          <div className="h-60 md:h-72 rounded-xl overflow-hidden border border-white/[0.08] bg-[#09090d] relative">
+          <div className="h-60 md:h-72 rounded-xl overflow-hidden border border-[#272B33] bg-[#0B0C0F] relative">
             <TutorialDemoCube demoState={demoState} previewMove={lesson.demoMove} />
             <div className="absolute bottom-2 inset-x-2 flex items-center justify-between gap-2 pointer-events-none">
-              <span className="px-2 py-0.5 rounded bg-zinc-950/80 border border-white/10 text-[10px] text-zinc-400">
+              <span className="px-2 py-0.5 rounded bg-[#111318]/90 border border-[#272B33] text-[11px] text-[#A0A5AF]">
                 Sandbox Preview (session safe)
               </span>
               {lesson.demoMove && (
                 <button
                   type="button"
                   onClick={handleTryDemoMove}
-                  className="pointer-events-auto px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-[11px] font-mono font-semibold cursor-pointer shadow"
+                  className="pointer-events-auto px-2.5 py-1 rounded-lg bg-[#27C997] hover:bg-[#2ED9A4] text-[#0B0C0F] text-xs font-mono font-semibold cursor-pointer shadow"
                 >
                   Demo {lesson.demoMove}
                 </button>
@@ -184,34 +191,34 @@ export const TutorialPanel: React.FC<TutorialPanelProps> = ({ open, onClose }) =
           {/* Lesson Content */}
           <div className="flex flex-col justify-between space-y-4">
             <div className="space-y-2.5">
-              <div className="text-[11px] font-mono text-emerald-400">
+              <div className="text-xs font-mono text-[#27C997]">
                 Step {step + 1} of {LESSONS.length}
               </div>
-              <h3 className="text-lg font-bold text-white leading-snug">{lesson.title}</h3>
-              <p className="text-xs font-medium text-zinc-400">{lesson.subtitle}</p>
-              <p className="text-sm text-zinc-200 leading-relaxed pt-1">{lesson.body}</p>
+              <h3 className="text-lg font-bold text-[#F4F5F7] leading-snug">{lesson.title}</h3>
+              <p className="text-xs font-medium text-[#A0A5AF]">{lesson.subtitle}</p>
+              <p className="text-sm text-[#F4F5F7]/90 leading-relaxed pt-1">{lesson.body}</p>
 
               {step === 0 && (
-                <div className="grid grid-cols-3 gap-1.5 pt-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-2">
                   {FACES.map((face) => (
                     <div
                       key={face}
-                      className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-zinc-950 border border-white/[0.06] text-[11px]"
+                      className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-[#0B0C0F] border border-[#272B33] text-xs"
                     >
                       <span
                         className="w-2.5 h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: FACE_COLORS[face] }}
                       />
-                      <span className="font-mono font-semibold text-white">{face}</span>
-                      <span className="text-zinc-400 truncate">{FACE_COLOR_NAMES[face]}</span>
+                      <span className="font-mono font-semibold text-[#F4F5F7]">{face}</span>
+                      <span className="text-[#A0A5AF] truncate">{FACE_COLOR_NAMES[face]}</span>
                     </div>
                   ))}
                 </div>
               )}
 
               {lesson.demoMove && lesson.highlightFace && (
-                <div className="rounded-lg bg-zinc-950/70 border border-white/[0.06] p-2.5 text-xs text-zinc-300">
-                  Previewing <strong className="font-mono text-white">{lesson.demoMove}</strong> on{' '}
+                <div className="rounded-lg bg-[#0B0C0F] border border-[#272B33] p-2.5 text-xs text-[#A0A5AF]">
+                  Previewing <strong className="font-mono text-[#F4F5F7]">{lesson.demoMove}</strong> on{' '}
                   {FACE_FULL_NAMES[lesson.highlightFace]} ({FACE_COLOR_NAMES[lesson.highlightFace]}) face.
                 </div>
               )}
@@ -226,7 +233,7 @@ export const TutorialPanel: React.FC<TutorialPanelProps> = ({ open, onClose }) =
                   onClick={() => setStep(idx)}
                   aria-label={`Go to lesson ${idx + 1}`}
                   className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                    idx === step ? 'w-6 bg-emerald-400' : 'w-2 bg-zinc-700 hover:bg-zinc-600'
+                    idx === step ? 'w-6 bg-[#27C997]' : 'w-2 bg-[#272B33] hover:bg-[#3A404D]'
                   }`}
                 />
               ))}
@@ -234,12 +241,12 @@ export const TutorialPanel: React.FC<TutorialPanelProps> = ({ open, onClose }) =
           </div>
         </div>
 
-        <div className="flex items-center justify-between px-5 py-3.5 border-t border-white/[0.08] bg-zinc-950/40">
+        <div className="flex items-center justify-between px-5 py-3.5 border-t border-[#272B33] bg-[#0B0C0F]/60">
           <button
             type="button"
             disabled={step === 0}
             onClick={() => setStep((s) => Math.max(0, s - 1))}
-            className="h-8 px-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-35 text-xs font-medium text-zinc-200 flex items-center gap-1 cursor-pointer"
+            className="h-9 px-3 rounded-lg bg-[#171A20] hover:bg-[#1E222B] disabled:opacity-35 border border-[#272B33] text-xs font-medium text-[#F4F5F7] flex items-center gap-1 cursor-pointer"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span>Previous</span>
@@ -249,7 +256,7 @@ export const TutorialPanel: React.FC<TutorialPanelProps> = ({ open, onClose }) =
             <button
               type="button"
               onClick={() => setStep((s) => Math.min(LESSONS.length - 1, s + 1))}
-              className="h-8 px-4 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+              className="h-9 px-4 rounded-lg bg-[#27C997] hover:bg-[#2ED9A4] text-[#0B0C0F] text-xs font-semibold flex items-center gap-1 cursor-pointer"
             >
               <span>Next</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -258,7 +265,7 @@ export const TutorialPanel: React.FC<TutorialPanelProps> = ({ open, onClose }) =
             <button
               type="button"
               onClick={onClose}
-              className="h-8 px-4 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-zinc-950 text-xs font-semibold cursor-pointer"
+              className="h-9 px-4 rounded-lg bg-[#22C98B] hover:bg-[#2ED9A4] text-[#0B0C0F] text-xs font-semibold cursor-pointer"
             >
               Start Playing
             </button>

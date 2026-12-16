@@ -7,7 +7,11 @@ export const SpeedSelector: React.FC = () => {
   const setSpeed = useSettingsStore((s) => s.setSpeed);
 
   return (
-    <div className="flex items-center gap-1 bg-zinc-950/90 border border-white/[0.08] rounded-xl p-1" role="group" aria-label="Solving speed">
+    <div
+      className="inline-flex items-center gap-1 bg-[#111318] border border-[#272B33] rounded-xl p-1"
+      role="group"
+      aria-label="Solving speed"
+    >
       {SPEED_OPTIONS.map((opt) => {
         const active = selectedSpeed === opt.value;
         return (
@@ -17,10 +21,10 @@ export const SpeedSelector: React.FC = () => {
             onClick={() => setSpeed(opt.value)}
             title={`${opt.label} — ${opt.description}`}
             aria-pressed={active}
-            className={`px-2.5 py-1 rounded-lg text-xs font-mono font-semibold transition-all cursor-pointer ${
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold transition-colors cursor-pointer ${
               active
-                ? 'bg-zinc-100 text-zinc-950 shadow-sm'
-                : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/70'
+                ? 'bg-[#F4F5F7] text-[#0B0C0F]'
+                : 'text-[#A0A5AF] hover:text-[#F4F5F7] hover:bg-[#171A20]'
             }`}
           >
             {opt.label}

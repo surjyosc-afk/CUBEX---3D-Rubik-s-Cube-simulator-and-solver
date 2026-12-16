@@ -705,12 +705,13 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
       const targetVersion = state.cubeVersion;
       const snapshotState = cloneCubeState(state.cubeState);
       const historyUpperBound = computeHistoryUpperBound(snapshotState, state.moveHistory);
+      const solverStrategy = useSettingsStore.getState().solverStrategy;
 
       const req = solverWorkerClient.solve({
         state: snapshotState,
         cubeVersion: targetVersion,
         solverOptions: {
-          mode: 'hybrid',
+          mode: solverStrategy,
           optimalBudgetMs: 500,
           upperBound: historyUpperBound,
         },

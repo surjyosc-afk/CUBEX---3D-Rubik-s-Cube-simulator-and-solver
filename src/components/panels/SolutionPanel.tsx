@@ -8,41 +8,41 @@ export const SolutionPanel: React.FC = () => {
 
   return (
     <section
-      className="rounded-2xl bg-zinc-950/75 border border-white/[0.08] p-3.5 space-y-2.5"
+      className="rounded-xl bg-[#171A20] border border-[#272B33] p-4 space-y-3"
       aria-label="Solution sequence"
     >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
-          Solution Sequence
-        </h3>
+        <h3 className="text-sm font-semibold text-[#F4F5F7]">Solution</h3>
         {currentSolution.length > 0 && (
-          <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-400">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>{currentSolution.length} moves</span>
+          <span className="inline-flex items-center gap-1 text-xs font-mono text-[#22C98B]">
+            <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>
+              {solutionIndex}/{currentSolution.length} moves
+            </span>
           </span>
         )}
       </div>
 
       {currentSolution.length === 0 ? (
-        <p className="text-xs text-zinc-500 leading-relaxed">
+        <p className="text-xs text-[#A0A5AF] leading-relaxed">
           {solverStatus === 'calculating'
-            ? 'Computing verified Optimal + Fast solution...'
-            : 'Press AUTO SOLVE to compute and animate a verified solution from the current cube state.'}
+            ? 'Calculating verified optimal + fast solution...'
+            : 'Press Auto Solve to compute and animate a verified solution.'}
         </p>
       ) : (
-        <div className="flex flex-wrap gap-1 max-h-36 overflow-y-auto pr-1">
+        <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
           {currentSolution.map((move, idx) => {
             const isCompleted = idx < solutionIndex;
             const isCurrent = idx === solutionIndex && solverStatus === 'running';
             return (
               <span
                 key={`${idx}-${move}`}
-                className={`px-1.5 py-0.5 rounded text-[11px] font-mono font-semibold border transition-all ${
+                className={`px-2 py-0.5 rounded-md text-xs font-mono font-semibold border transition-colors ${
                   isCurrent
-                    ? 'bg-emerald-400 text-zinc-950 border-emerald-300 scale-105 shadow-sm'
+                    ? 'bg-[#27C997] text-[#0B0C0F] border-[#27C997]'
                     : isCompleted
-                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25'
-                      : 'bg-zinc-900 text-zinc-300 border-white/[0.08]'
+                      ? 'bg-[#22C98B]/15 text-[#22C98B] border-[#22C98B]/30'
+                      : 'bg-[#111318] text-[#F4F5F7] border-[#272B33]'
                 }`}
               >
                 {move}
@@ -52,18 +52,17 @@ export const SolutionPanel: React.FC = () => {
         </div>
       )}
 
-      {/* Collapsible Solution Quality Analysis */}
       {solutionAnalysis && (
-        <div className="pt-2 border-t border-white/[0.06]">
+        <div className="pt-2.5 border-t border-[#272B33]">
           <button
             type="button"
             onClick={() => setAnalysisOpen((v) => !v)}
             aria-expanded={analysisOpen}
-            className="w-full flex items-center justify-between text-[11px] font-medium text-zinc-300 hover:text-white transition-colors cursor-pointer"
+            className="w-full flex items-center justify-between text-xs font-medium text-[#A0A5AF] hover:text-[#F4F5F7] transition-colors cursor-pointer"
           >
             <span>Solution Analysis</span>
-            <span className="inline-flex items-center gap-1 text-[10px] font-mono text-zinc-400">
-              {solutionAnalysis.optimalityProven ? 'Optimal Proven' : 'Fast Fallback'}
+            <span className="inline-flex items-center gap-1 text-xs font-mono text-[#848B98]">
+              {solutionAnalysis.optimalityProven ? 'Optimal Proven' : 'Fast Mode'}
               {analysisOpen ? (
                 <ChevronUp className="w-3.5 h-3.5" />
               ) : (
@@ -73,48 +72,48 @@ export const SolutionPanel: React.FC = () => {
           </button>
 
           {analysisOpen && (
-            <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-xl bg-zinc-900/70 border border-white/[0.06] p-2.5 text-[11px]">
+            <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg bg-[#111318] border border-[#272B33] p-3 text-xs">
               <div>
-                <dt className="text-zinc-500 text-[10px]">Strategy</dt>
-                <dd className="font-mono text-zinc-200">
+                <dt className="text-[#848B98] text-[11px]">Strategy</dt>
+                <dd className="font-mono text-[#F4F5F7]">
                   {solutionAnalysis.strategy === 'optimal'
                     ? 'Optimal (IDA* + PDB)'
                     : 'Fast (Kociemba)'}
                 </dd>
               </div>
               <div>
-                <dt className="text-zinc-500 text-[10px]">Move Metric</dt>
-                <dd className="font-mono text-zinc-200">{solutionAnalysis.metric}</dd>
+                <dt className="text-[#848B98] text-[11px]">Move Metric</dt>
+                <dd className="font-mono text-[#F4F5F7]">{solutionAnalysis.metric}</dd>
               </div>
               <div>
-                <dt className="text-zinc-500 text-[10px]">Original Length</dt>
-                <dd className="font-mono text-zinc-200">
+                <dt className="text-[#848B98] text-[11px]">Original Length</dt>
+                <dd className="font-mono text-[#F4F5F7]">
                   {solutionAnalysis.originalLength} moves
                 </dd>
               </div>
               <div>
-                <dt className="text-zinc-500 text-[10px]">Optimized Length</dt>
-                <dd className="font-mono text-emerald-300 font-semibold">
+                <dt className="text-[#848B98] text-[11px]">Optimized Length</dt>
+                <dd className="font-mono text-[#22C98B] font-semibold">
                   {solutionAnalysis.optimizedLength} moves
                 </dd>
               </div>
               <div>
-                <dt className="text-zinc-500 text-[10px]">Search Duration</dt>
-                <dd className="font-mono text-zinc-200">{solutionAnalysis.durationMs} ms</dd>
+                <dt className="text-[#848B98] text-[11px]">Search Duration</dt>
+                <dd className="font-mono text-[#F4F5F7]">{solutionAnalysis.durationMs} ms</dd>
               </div>
               <div>
-                <dt className="text-zinc-500 text-[10px]">Optimality Proven</dt>
+                <dt className="text-[#848B98] text-[11px]">Optimality Proven</dt>
                 <dd
                   className={`font-mono font-semibold ${
-                    solutionAnalysis.optimalityProven ? 'text-emerald-300' : 'text-amber-300'
+                    solutionAnalysis.optimalityProven ? 'text-[#22C98B]' : 'text-[#E7B45C]'
                   }`}
                 >
                   {solutionAnalysis.optimalityProven ? 'Yes' : 'No (Budget)'}
                 </dd>
               </div>
               <div className="col-span-2">
-                <dt className="text-zinc-500 text-[10px]">History Upper Bound</dt>
-                <dd className="font-mono text-zinc-200">
+                <dt className="text-[#848B98] text-[11px]">History Upper Bound</dt>
+                <dd className="font-mono text-[#F4F5F7]">
                   {solutionAnalysis.hasUpperBound
                     ? `Available (${solutionAnalysis.upperBound} moves)`
                     : 'None'}

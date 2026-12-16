@@ -30,6 +30,7 @@ export const RubiksCube: React.FC<RubiksCubeProps> = ({ onStickerPointerDown }) 
   const hintPreviewPlaying = useCubeStore((s) => s.hintPreviewPlaying);
   const solverStatus = useCubeStore((s) => s.solverStatus);
   const showHintPreviewAnimation = useSettingsStore((s) => s.showHintPreviewAnimation);
+  const reducedMotion = useSettingsStore((s) => s.reducedMotion);
 
   const rootRef = useRef<THREE.Group>(null);
 
@@ -52,10 +53,10 @@ export const RubiksCube: React.FC<RubiksCubeProps> = ({ onStickerPointerDown }) 
     return { staticCubies: stat, rotatingCubies: rot };
   }, [cubies, activeAnimation]);
 
-  // Subtle celebratory hover when solver completes
+  // Subtle celebratory hover when solver completes (disabled under reducedMotion)
   useFrame(({ clock }) => {
     if (!rootRef.current) return;
-    if (solverStatus === 'completed') {
+    if (solverStatus === 'completed' && !reducedMotion) {
       const t = clock.getElapsedTime();
       rootRef.current.position.y = Math.sin(t * 2.4) * 0.05;
     } else {
@@ -99,7 +100,7 @@ export const RubiksCube: React.FC<RubiksCubeProps> = ({ onStickerPointerDown }) 
       {hintMove && !activeAnimation && (
         <MovePreview
           move={hintMove.move}
-          animate={hintPreviewPlaying || showHintPreviewAnimation}
+          animate={!reducedMotion && (hintPreviewPlaying || showHintPreviewAnimation)}
         />
       )}
     </group>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Shuffle, XCircle } from 'lucide-react';
+import { ChevronDown, ChevronUp, Shuffle, XCircle } from 'lucide-react';
 import { useCube } from '../../hooks/useCube';
+import { useSettingsStore } from '../../store/settingsStore';
 import { formatMoveSequence } from '../../engine/cube/CubeNotation';
 
 type Preset = 10 | 20 | 30 | 'custom';
@@ -15,6 +16,10 @@ export const ShuffleControls: React.FC = () => {
     cancelScramble,
   } = useCube();
 
+  const experienceMode = useSettingsStore((s) => s.experienceMode);
+
+  const [sectionOpen, setSectionOpen] = useState(true);
+  const [notationOpen, setNotationOpen] = useState(false);
   const [preset, setPreset] = useState<Preset>(20);
   const [customLength, setCustomLength] = useState<string>('25');
 
@@ -28,115 +33,147 @@ export const ShuffleControls: React.FC = () => {
   };
 
   return (
-    <section className="space-y-3" aria-label="Random shuffle controls">
-      <div className="flex items-center justify-between">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          Random Shuffle
-        </h3>
-        <span className="text-[11px] text-zinc-500 font-mono">
-          {resolvedLength} moves
-        </span>
-      </div>
-
-      {/* Difficulty presets */}
-      <div className="grid grid-cols-4 gap-1">
-        {(
-          [
-            { id: 10 as const, label: 'Quick' },
-            { id: 20 as const, label: 'Std' },
-            { id: 30 as const, label: 'Expert' },
-            { id: 'custom' as const, label: 'Custom' },
-          ] as const
-        ).map((item) => {
-          const active = preset === item.id;
-          return (
-            <button
-              key={String(item.id)}
-              type="button"
-              onClick={() => setPreset(item.id)}
-              className={`h-7 rounded-lg text-[11px] font-medium border transition-all cursor-pointer ${
-                active
-                  ? 'bg-zinc-100 text-zinc-950 border-zinc-100 shadow-sm'
-                  : 'bg-zinc-900/80 text-zinc-400 border-white/[0.08] hover:text-zinc-200 hover:border-white/20'
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {preset === 'custom' && (
+    <section
+      className="rounded-xl bg-[#171A20] border border-[#272B33] overflow-hidden"
+      aria-label="Random shuffle controls"
+    >
+      <button
+        type="button"
+        onClick={() => setSectionOpen((v) => !v)}
+        aria-expanded={sectionOpen}
+        className="w-full px-3.5 py-3 flex items-center justify-between gap-2 hover:bg-[#1E222B]/60 transition-colors cursor-pointer"
+      >
         <div className="flex items-center gap-2">
-          <label htmlFor="custom-scramble-len" className="text-xs text-zinc-400">
-            Length (1–100):
-          </label>
-          <input
-            id="custom-scramble-len"
-            type="number"
-            min={1}
-            max={100}
-            value={customLength}
-            onChange={(e) => setCustomLength(e.target.value)}
-            className="w-20 h-7 px-2 rounded-lg bg-zinc-950 border border-white/15 text-xs font-mono text-zinc-100 focus:outline-none focus:border-zinc-400"
-          />
+          <h3 className="text-sm font-semibold text-[#F4F5F7]">Shuffle</h3>
+          <span className="text-xs font-mono text-[#848B98]">{resolvedLength} moves</span>
         </div>
-      )}
-
-      <div className="flex gap-1.5">
-        <button
-          type="button"
-          onClick={handleShuffle}
-          className="flex-1 flex items-center justify-center gap-2 h-9 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 font-semibold text-xs transition-all active:scale-[0.98] cursor-pointer shadow-sm"
-        >
-          <Shuffle className="w-3.5 h-3.5" />
-          <span>{isScrambling ? 'New Shuffle' : 'Random Shuffle'}</span>
-        </button>
-
-        {isScrambling && (
-          <button
-            type="button"
-            onClick={cancelScramble}
-            title="Cancel shuffle"
-            className="px-2.5 h-9 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-medium flex items-center gap-1 transition-all cursor-pointer"
-          >
-            <XCircle className="w-3.5 h-3.5" />
-            <span>Stop</span>
-          </button>
+        {sectionOpen ? (
+          <ChevronUp className="w-4 h-4 text-[#A0A5AF]" />
+        ) : (
+          <ChevronDown className="w-4 h-4 text-[#A0A5AF]" />
         )}
-      </div>
+      </button>
 
-      {isScrambling && (
-        <div className="space-y-1">
-          <div className="flex justify-between text-[11px] font-mono text-zinc-400">
-            <span>Scrambling...</span>
-            <span>
-              {scrambleCompletedMoves}/{scrambleTotalMoves}
-            </span>
-          </div>
-          <div className="h-1.5 rounded-full bg-zinc-900 overflow-hidden">
-            <div
-              className="h-full bg-emerald-400 transition-all duration-150"
-              style={{
-                width: `${
-                  scrambleTotalMoves > 0
-                    ? Math.round((scrambleCompletedMoves / scrambleTotalMoves) * 100)
-                    : 0
-                }%`,
-              }}
-            />
-          </div>
-        </div>
-      )}
-
-      {scrambleSequence.length > 0 && (
-        <div className="rounded-xl bg-zinc-950/70 border border-white/[0.06] p-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 mb-1">
-            Scramble Notation ({scrambleSequence.length})
-          </div>
-          <p className="text-[11px] font-mono text-zinc-300 leading-relaxed break-words">
-            {formatMoveSequence(scrambleSequence)}
+      {sectionOpen && (
+        <div className="px-3.5 pb-3.5 pt-1 space-y-3 border-t border-[#272B33]">
+          <p className="text-xs text-[#A0A5AF] leading-relaxed">
+            Mix up your cube and start a new challenge.
           </p>
+
+          {/* Difficulty presets */}
+          <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Shuffle difficulty">
+            {(
+              [
+                { id: 10 as const, label: 'Quick' },
+                { id: 20 as const, label: 'Standard' },
+                { id: 30 as const, label: 'Expert' },
+                { id: 'custom' as const, label: 'Custom' },
+              ] as const
+            ).map((item) => {
+              const active = preset === item.id;
+              return (
+                <button
+                  key={String(item.id)}
+                  type="button"
+                  onClick={() => setPreset(item.id)}
+                  aria-pressed={active}
+                  className={`h-8 px-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#F4F5F7] text-[#0B0C0F] border-[#F4F5F7]'
+                      : 'bg-[#111318] text-[#A0A5AF] border-[#272B33] hover:text-[#F4F5F7] hover:border-[#3A404D]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {preset === 'custom' && (
+            <div className="flex items-center justify-between gap-2 bg-[#111318] border border-[#272B33] rounded-lg px-3 py-2">
+              <label htmlFor="custom-scramble-len" className="text-xs text-[#A0A5AF]">
+                Length (1–100):
+              </label>
+              <input
+                id="custom-scramble-len"
+                type="number"
+                min={1}
+                max={100}
+                value={customLength}
+                onChange={(e) => setCustomLength(e.target.value)}
+                className="w-20 h-8 px-2 rounded-md bg-[#0B0C0F] border border-[#272B33] text-xs font-mono text-[#F4F5F7]"
+              />
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleShuffle}
+              className="flex-1 h-10 rounded-xl bg-[#27C997] hover:bg-[#2ED9A4] text-[#0B0C0F] font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <Shuffle className="w-4 h-4" />
+              <span>{isScrambling ? 'New Shuffle' : 'Random Shuffle'}</span>
+            </button>
+
+            {isScrambling && (
+              <button
+                type="button"
+                onClick={cancelScramble}
+                title="Cancel shuffle"
+                className="px-3 h-10 rounded-xl bg-[#ED6666]/15 hover:bg-[#ED6666]/25 border border-[#ED6666]/35 text-[#ED6666] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <XCircle className="w-4 h-4" />
+                <span>Stop</span>
+              </button>
+            )}
+          </div>
+
+          {isScrambling && (
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs font-mono text-[#A0A5AF]">
+                <span>Shuffling...</span>
+                <span>
+                  {scrambleCompletedMoves}/{scrambleTotalMoves}
+                </span>
+              </div>
+              <div className="h-1.5 rounded-full bg-[#0B0C0F] overflow-hidden">
+                <div
+                  className="h-full bg-[#27C997] transition-all duration-150"
+                  style={{
+                    width: `${
+                      scrambleTotalMoves > 0
+                        ? Math.round((scrambleCompletedMoves / scrambleTotalMoves) * 100)
+                        : 0
+                    }%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {experienceMode === 'advanced' && scrambleSequence.length > 0 && (
+            <div className="pt-1 border-t border-[#272B33]">
+              <button
+                type="button"
+                onClick={() => setNotationOpen((v) => !v)}
+                aria-expanded={notationOpen}
+                className="w-full flex items-center justify-between text-xs font-medium text-[#A0A5AF] hover:text-[#F4F5F7] py-1 cursor-pointer"
+              >
+                <span>Scramble Notation ({scrambleSequence.length})</span>
+                {notationOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+              {notationOpen && (
+                <p className="mt-1.5 p-2.5 rounded-lg bg-[#111318] border border-[#272B33] text-xs font-mono text-[#F4F5F7] leading-relaxed break-words">
+                  {formatMoveSequence(scrambleSequence)}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
     </section>

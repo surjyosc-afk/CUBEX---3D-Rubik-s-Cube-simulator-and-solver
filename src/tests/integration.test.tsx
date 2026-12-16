@@ -29,12 +29,25 @@ const TestAppShell: React.FC = () => {
 
 describe('CUBEX UI Integration Tests', () => {
   beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', {
+      value: 1440,
+      writable: true,
+      configurable: true,
+    });
+    Object.defineProperty(window, 'innerHeight', {
+      value: 900,
+      writable: true,
+      configurable: true,
+    });
     useCubeStore.getState().resetCube();
     useSettingsStore.getState().resetStatistics();
     useSettingsStore.getState().setSpeed(1);
+    useSettingsStore.getState().setExperienceMode('beginner');
+    useSettingsStore.getState().setOnboardingCompleted(true);
   });
 
   it('executes manual moves, undo, redo, reset, and keyboard shortcuts without camera mutating cubeVersion', () => {
+    useSettingsStore.getState().setExperienceMode('advanced');
     render(React.createElement(TestAppShell));
 
     const initialVersion = useCubeStore.getState().cubeVersion;
@@ -104,13 +117,50 @@ describe('CUBEX UI Integration Tests', () => {
     expect(screen.getByRole('dialog', { name: 'Settings' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
-    fireEvent.click(screen.getByRole('button', { name: /How to Play/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Learn/i }));
     expect(
       await screen.findByRole('dialog', { name: 'Interactive CUBEX Tutorial' })
     ).toBeInTheDocument();
   });
 
+  it('shows first-visit onboarding tour and allows stepping through or skipping with Esc', () => {
+    useSettingsStore.getState().setOnboardingCompleted(false);
+    render(React.createElement(TestAppShell));
+
+    expect(screen.getByRole('dialog', { name: 'Welcome to CUBEX' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    expect(screen.getByText('Shuffle your cube')).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Welcome to CUBEX' })).not.toBeInTheDocument();
+    expect(useSettingsStore.getState().onboardingCompleted).toBe(true);
+  });
+
+  it('preserves cube state and version when toggling between Beginner and Advanced modes', () => {
+    render(React.createElement(TestAppShell));
+
+    fireEvent.keyDown(window, { key: 'R' });
+    act(() => {
+      useCubeStore.getState().commitAnimatedMove(useCubeStore.getState().activeAnimation!);
+    });
+    const versionAfterMove = useCubeStore.getState().cubeVersion;
+    const stateSnapshot = JSON.stringify(useCubeStore.getState().cubeState);
+
+    expect(useSettingsStore.getState().experienceMode).toBe('beginner');
+    fireEvent.click(screen.getByRole('button', { name: 'ADVANCED' }));
+
+    expect(useSettingsStore.getState().experienceMode).toBe('advanced');
+    expect(useCubeStore.getState().cubeVersion).toBe(versionAfterMove);
+    expect(JSON.stringify(useCubeStore.getState().cubeState)).toBe(stateSnapshot);
+    expect(screen.getByRole('button', { name: 'Execute move R' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'BEGINNER' }));
+    expect(useSettingsStore.getState().experienceMode).toBe('beginner');
+    expect(useCubeStore.getState().cubeVersion).toBe(versionAfterMove);
+  });
+
   it('displays collapsible Solution Analysis telemetry when a solution is computed', async () => {
+    useSettingsStore.getState().setExperienceMode('advanced');
     render(React.createElement(TestAppShell));
 
     fireEvent.click(screen.getByRole('button', { name: 'Execute move R' }));

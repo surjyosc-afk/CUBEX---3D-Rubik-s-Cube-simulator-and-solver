@@ -1,6 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Eye,
   Lightbulb,
   Loader2,
@@ -15,6 +17,7 @@ import { formatCountdown } from '../../utils/helpers';
 import { analyzeCubeState } from '../../engine/hints/HintEngine';
 import { useCube } from '../../hooks/useCube';
 import { useHints } from '../../hooks/useHints';
+import { useSettingsStore } from '../../store/settingsStore';
 
 export const HintPanel: React.FC = () => {
   const { cubeState, isAnimating, isScrambling } = useCube();
@@ -31,6 +34,9 @@ export const HintPanel: React.FC = () => {
     triggerHintPreview,
   } = useHints();
 
+  const experienceMode = useSettingsStore((s) => s.experienceMode);
+  const [whyOpen, setWhyOpen] = useState(false);
+
   const liveAnalysis = useMemo(
     () => (isCubeValid ? analyzeCubeState(cubeState) : null),
     [cubeState, isCubeValid]
@@ -39,52 +45,62 @@ export const HintPanel: React.FC = () => {
   const renderDirectionIcon = () => {
     if (!hintMove) return null;
     if (hintMove.direction === 'Clockwise') {
-      return <RotateCw className="w-5 h-5 text-amber-300" />;
+      return <RotateCw className="w-5 h-5 text-[#E7B45C]" aria-hidden="true" />;
     }
     if (hintMove.direction === 'Counterclockwise') {
-      return <RotateCcw className="w-5 h-5 text-amber-300" />;
+      return <RotateCcw className="w-5 h-5 text-[#E7B45C]" aria-hidden="true" />;
     }
-    return <RefreshCw className="w-5 h-5 text-amber-300" />;
+    return <RefreshCw className="w-5 h-5 text-[#E7B45C]" aria-hidden="true" />;
   };
+
+  const humanHeadline = useMemo(() => {
+    if (!hintMove) return '';
+    const faceLabel = FACE_FULL_NAMES[hintMove.face].toUpperCase();
+    if (hintMove.direction === 'Clockwise') {
+      return `Rotate the ${faceLabel} face clockwise.`;
+    }
+    if (hintMove.direction === 'Counterclockwise') {
+      return `Rotate the ${faceLabel} face counterclockwise.`;
+    }
+    return `Rotate the ${faceLabel} face 180°.`;
+  }, [hintMove]);
 
   return (
     <section
-      className="rounded-2xl bg-zinc-950/75 border border-white/[0.08] p-3.5 space-y-3"
+      className="rounded-xl bg-[#171A20] border border-[#272B33] p-4 space-y-3"
       aria-label="Intelligent hint engine"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Lightbulb className="w-4 h-4 text-amber-400" />
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
-            Hint Engine
-          </h3>
+          <Lightbulb className="w-4 h-4 text-[#E7B45C]" aria-hidden="true" />
+          <h3 className="text-sm font-semibold text-[#F4F5F7]">Intelligent Hint</h3>
         </div>
 
         {!isCubeSolved && hintsEnabled && (
-          <div className="px-2 py-0.5 rounded-md bg-zinc-900 border border-white/10 text-[11px] font-mono text-zinc-300">
-            NEXT HINT IN: <strong className="text-amber-300">{formatCountdown(hintCountdown)}</strong>
+          <div className="px-2 py-0.5 rounded-md bg-[#111318] border border-[#272B33] text-xs font-mono text-[#A0A5AF]">
+            Next in <strong className="text-[#E7B45C]">{formatCountdown(hintCountdown)}</strong>
           </div>
         )}
       </div>
 
-      {/* Live Full-Cube Analysis Bar when Unsolved */}
-      {isCubeValid && !isCubeSolved && liveAnalysis && (
+      {/* Advanced mode: full-cube progress counters */}
+      {experienceMode === 'advanced' && isCubeValid && !isCubeSolved && liveAnalysis && (
         <div className="grid grid-cols-3 gap-1.5 text-center">
-          <div className="rounded-lg bg-zinc-900/80 border border-white/[0.06] py-1.5 px-1">
-            <div className="text-[10px] text-zinc-500">Corners</div>
-            <div className="text-xs font-mono font-semibold text-zinc-200">
+          <div className="rounded-lg bg-[#111318] border border-[#272B33] py-1.5 px-1">
+            <div className="text-[11px] text-[#848B98]">Corners</div>
+            <div className="text-xs font-mono font-semibold text-[#F4F5F7]">
               {liveAnalysis.cornersSolved}/8
             </div>
           </div>
-          <div className="rounded-lg bg-zinc-900/80 border border-white/[0.06] py-1.5 px-1">
-            <div className="text-[10px] text-zinc-500">Edges</div>
-            <div className="text-xs font-mono font-semibold text-zinc-200">
+          <div className="rounded-lg bg-[#111318] border border-[#272B33] py-1.5 px-1">
+            <div className="text-[11px] text-[#848B98]">Edges</div>
+            <div className="text-xs font-mono font-semibold text-[#F4F5F7]">
               {liveAnalysis.edgesSolved}/12
             </div>
           </div>
-          <div className="rounded-lg bg-zinc-900/80 border border-white/[0.06] py-1.5 px-1">
-            <div className="text-[10px] text-zinc-500">Stickers</div>
-            <div className="text-xs font-mono font-semibold text-zinc-200">
+          <div className="rounded-lg bg-[#111318] border border-[#272B33] py-1.5 px-1">
+            <div className="text-[11px] text-[#848B98]">Stickers</div>
+            <div className="text-xs font-mono font-semibold text-[#F4F5F7]">
               {liveAnalysis.stickersMatching}/54
             </div>
           </div>
@@ -92,65 +108,84 @@ export const HintPanel: React.FC = () => {
       )}
 
       {!isCubeValid ? (
-        <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 p-3 text-xs text-rose-200">
-          Cube state is mathematically invalid. Hints are disabled until a valid state is restored.
+        <div className="rounded-xl bg-[#ED6666]/10 border border-[#ED6666]/30 p-3 text-xs text-[#ED6666]">
+          Cube state is mathematically invalid. Reset the cube to restore hints.
         </div>
       ) : isCubeSolved ? (
-        <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-3 flex items-center gap-2.5 text-xs text-emerald-200">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>Cube is solved. Scramble or make moves to activate live hints.</span>
+        <div className="rounded-xl bg-[#22C98B]/10 border border-[#22C98B]/25 p-3 flex items-center gap-2.5 text-xs text-[#F4F5F7]">
+          <CheckCircle2 className="w-4 h-4 text-[#22C98B] shrink-0" aria-hidden="true" />
+          <span>Cube is solved. Shuffle or turn a face to activate live hints.</span>
         </div>
       ) : !hintsEnabled ? (
-        <div className="rounded-xl bg-zinc-900/70 border border-white/[0.06] p-3 text-xs text-zinc-400">
-          Automatic hints are disabled in Settings.
+        <div className="rounded-xl bg-[#111318] border border-[#272B33] p-3 text-xs text-[#A0A5AF]">
+          Automatic hints are turned off in Settings.
         </div>
       ) : hintStatus === 'calculating' ? (
-        <div className="rounded-xl bg-zinc-900/80 border border-white/[0.08] p-4 flex items-center gap-2.5 text-xs text-zinc-300">
-          <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
-          <span>Analyzing entire cube for the shortest optimal path...</span>
+        <div className="rounded-xl bg-[#111318] border border-[#272B33] p-4 flex items-center gap-2.5 text-xs text-[#F4F5F7]">
+          <Loader2 className="w-4 h-4 animate-spin text-[#E7B45C]" aria-hidden="true" />
+          <span>Finding the shortest next move for your cube...</span>
         </div>
       ) : hintStatus === 'error' && hintError ? (
-        <div className="rounded-xl bg-rose-500/10 border border-rose-500/25 p-3 text-xs text-rose-200">
+        <div className="rounded-xl bg-[#ED6666]/10 border border-[#ED6666]/30 p-3 text-xs text-[#ED6666]">
           {hintError}
         </div>
       ) : hintMove ? (
-        <div className="rounded-xl bg-gradient-to-br from-zinc-900 to-zinc-950 border border-amber-500/25 p-3.5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-400/90">
-                Step 1 of {hintMove.totalMovesToSolve} · Most Efficient Move
+        <div className="rounded-xl bg-[#111318] border border-[#E7B45C]/35 p-3.5 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="space-y-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#E7B45C]">
+                NEXT MOVE
               </div>
-              <div className="flex items-center gap-2.5 mt-1">
-                <span className="text-2xl font-mono font-bold text-white tracking-tight">
-                  {hintMove.move}
-                </span>
-                {renderDirectionIcon()}
-              </div>
+              <p className="text-sm font-semibold text-[#F4F5F7] leading-snug">
+                {humanHeadline}
+              </p>
             </div>
-
-            <div className="flex flex-col items-end gap-1">
-              <span
-                className="px-2 py-0.5 rounded-md text-[11px] font-semibold text-zinc-950 shadow-sm"
-                style={{ backgroundColor: FACE_COLORS[hintMove.face] }}
-              >
-                {FACE_FULL_NAMES[hintMove.face]} ({hintMove.face})
-              </span>
-              <span className="text-[11px] text-zinc-400">{hintMove.direction}</span>
-            </div>
+            <span
+              className="px-2 py-0.5 rounded-md text-[11px] font-semibold text-[#0B0C0F] shrink-0"
+              style={{ backgroundColor: FACE_COLORS[hintMove.face] }}
+            >
+              {FACE_FULL_NAMES[hintMove.face]}
+            </span>
           </div>
 
-          <p className="text-xs text-zinc-300 leading-relaxed">{hintMove.description}</p>
+          <div className="flex items-center justify-between bg-[#171A20] border border-[#272B33] rounded-lg px-3 py-2">
+            <div className="flex items-center gap-2.5">
+              {renderDirectionIcon()}
+              <span className="text-xl font-mono font-bold text-[#F4F5F7]">{hintMove.move}</span>
+            </div>
+            <span className="text-xs text-[#A0A5AF]">
+              {hintMove.totalMovesToSolve}{' '}
+              {hintMove.totalMovesToSolve === 1 ? 'move' : 'moves'} to solve
+            </span>
+          </div>
 
-          {/* Full Optimal Hint Path Lookahead */}
-          {hintMove.fullSolution.length > 0 && (
-            <div className="rounded-lg bg-zinc-950/80 border border-white/[0.06] p-2 space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] text-zinc-400">
-                <span className="uppercase tracking-wider font-semibold">
-                  Optimal Solve Path
-                </span>
-                <span className="font-mono text-amber-300">
-                  {hintMove.totalMovesToSolve}{' '}
-                  {hintMove.totalMovesToSolve === 1 ? 'move' : 'moves'} left
+          {/* Beginner-friendly expandable explanation */}
+          <div>
+            <button
+              type="button"
+              onClick={() => setWhyOpen((v) => !v)}
+              aria-expanded={whyOpen}
+              className="w-full flex items-center justify-between text-xs font-medium text-[#A0A5AF] hover:text-[#F4F5F7] cursor-pointer"
+            >
+              <span>Why this move?</span>
+              {whyOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+            {whyOpen && (
+              <p className="mt-1.5 text-xs text-[#A0A5AF] leading-relaxed">
+                {hintMove.description} It is step 1 of a verified {hintMove.totalMovesToSolve}
+                -move path from your exact current cube position
+                {hintMove.solutionAnalysis?.optimalityProven ? ' (proven shortest path)' : ''}.
+              </p>
+            )}
+          </div>
+
+          {/* Advanced mode: full optimal path pills */}
+          {experienceMode === 'advanced' && hintMove.fullSolution.length > 0 && (
+            <div className="rounded-lg bg-[#0B0C0F] border border-[#272B33] p-2 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-[#A0A5AF]">
+                <span className="font-semibold">Optimal Solve Path</span>
+                <span className="font-mono text-[#E7B45C]">
+                  {hintMove.totalMovesToSolve} moves
                   {hintMove.solutionAnalysis?.optimalityProven ? ' · Optimal' : ''}
                 </span>
               </div>
@@ -158,10 +193,10 @@ export const HintPanel: React.FC = () => {
                 {hintMove.fullSolution.map((mv, i) => (
                   <span
                     key={`${i}-${mv}`}
-                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${
+                    className={`px-1.5 py-0.5 rounded text-xs font-mono border ${
                       i === 0
-                        ? 'bg-amber-400 text-zinc-950 border-amber-300 font-bold'
-                        : 'bg-zinc-900 text-zinc-300 border-white/[0.07]'
+                        ? 'bg-[#E7B45C] text-[#0B0C0F] border-[#E7B45C] font-bold'
+                        : 'bg-[#171A20] text-[#F4F5F7] border-[#272B33]'
                     }`}
                   >
                     {mv}
@@ -171,12 +206,12 @@ export const HintPanel: React.FC = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-[auto_1fr] gap-1.5">
+          <div className="grid grid-cols-[auto_1fr] gap-2">
             <button
               type="button"
               onClick={triggerHintPreview}
               title="Highlight face & 3D arrow"
-              className="h-8 px-3 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-medium text-zinc-200 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              className="h-9 px-3 rounded-lg bg-[#171A20] hover:bg-[#1E222B] border border-[#272B33] text-xs font-medium text-[#F4F5F7] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <Eye className="w-3.5 h-3.5" />
               <span>Highlight</span>
@@ -186,30 +221,30 @@ export const HintPanel: React.FC = () => {
               type="button"
               disabled={isAnimating || isScrambling}
               onClick={applyCurrentHint}
-              className="h-8 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-zinc-950 text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+              className="h-9 px-3 rounded-lg bg-[#E7B45C] hover:bg-[#F0C26E] disabled:opacity-40 text-[#0B0C0F] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               <Play className="w-3.5 h-3.5" />
               <span>
-                {hintMove.totalMovesToSolve === 1 ? 'Apply Final Move' : 'Apply & Next Hint'}
+                {hintMove.totalMovesToSolve === 1 ? 'Apply Final Move' : 'Apply & Next'}
               </span>
             </button>
           </div>
         </div>
       ) : (
-        <div className="rounded-xl bg-zinc-900/60 border border-white/[0.06] p-3 space-y-2.5">
-          <p className="text-xs text-zinc-400 leading-relaxed">
+        <div className="rounded-xl bg-[#111318] border border-[#272B33] p-3 space-y-2.5">
+          <p className="text-xs text-[#A0A5AF] leading-relaxed">
             {hintStatus === 'paused'
-              ? 'Hint timer paused while cube operation is active.'
-              : 'Analyzing your cube position. A full-cube optimal hint will appear when the timer reaches 00:00.'}
+              ? 'Hint timer paused while cube is animating or solving.'
+              : 'See the next move that takes you closer to solving the cube.'}
           </p>
           <button
             type="button"
             disabled={isScrambling || hintStatus === 'paused'}
             onClick={requestHintNow}
-            className="w-full h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 border border-white/10 text-xs font-medium text-zinc-200 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+            className="w-full h-9 rounded-lg bg-[#171A20] hover:bg-[#1E222B] disabled:opacity-40 border border-[#272B33] hover:border-[#3A404D] text-xs font-semibold text-[#F4F5F7] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>Analyze Cube &amp; Get Hint</span>
+            <Sparkles className="w-3.5 h-3.5 text-[#E7B45C]" />
+            <span>Get a Hint</span>
           </button>
         </div>
       )}

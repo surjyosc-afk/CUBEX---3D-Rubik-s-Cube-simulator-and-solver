@@ -54,46 +54,46 @@ export const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ open, onClose 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Session Statistics"
     >
-      <div className="w-full max-w-md rounded-2xl bg-zinc-900 border border-white/10 shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.08]">
+      <div className="w-full max-w-md rounded-2xl bg-[#111318] border border-[#272B33] shadow-2xl overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#272B33]">
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-4 h-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold text-white">Session Statistics</h2>
+            <BarChart3 className="w-4 h-4 text-[#27C997]" />
+            <h2 className="text-sm font-semibold text-[#F4F5F7]">Session Statistics</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-[#171A20] text-[#A0A5AF] hover:text-[#F4F5F7] cursor-pointer"
             aria-label="Close statistics"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 grid grid-cols-2 gap-3">
+        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[65vh] overflow-y-auto">
           {items.map((item, idx) => (
             <div
               key={item.label}
-              className={`rounded-xl bg-zinc-950/80 border border-white/[0.06] p-3 ${
-                idx === items.length - 1 ? 'col-span-2' : ''
+              className={`rounded-xl bg-[#0B0C0F] border border-[#272B33] p-3 ${
+                idx === items.length - 1 ? 'sm:col-span-2' : ''
               }`}
             >
-              <div className="text-[11px] text-zinc-400">{item.label}</div>
-              <div className="text-lg font-mono font-bold text-white mt-0.5">{item.value}</div>
+              <div className="text-xs text-[#A0A5AF]">{item.label}</div>
+              <div className="text-lg font-mono font-bold text-[#F4F5F7] mt-0.5">{item.value}</div>
             </div>
           ))}
         </div>
 
-        <div className="flex items-center justify-between px-5 py-3.5 border-t border-white/[0.08] bg-zinc-950/40">
+        <div className="flex items-center justify-between px-5 py-3.5 border-t border-[#272B33] bg-[#0B0C0F]/60">
           <button
             type="button"
             onClick={resetStatistics}
-            className="h-8 px-3 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-xs font-medium text-rose-300 flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-lg bg-[#ED6666]/10 hover:bg-[#ED6666]/20 border border-[#ED6666]/30 text-xs font-medium text-[#ED6666] flex items-center gap-1.5 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset Statistics</span>
@@ -102,7 +102,7 @@ export const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ open, onClose 
           <button
             type="button"
             onClick={onClose}
-            className="h-8 px-4 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold cursor-pointer"
+            className="h-9 px-4 rounded-lg bg-[#27C997] hover:bg-[#2ED9A4] text-[#0B0C0F] text-xs font-semibold cursor-pointer"
           >
             Done
           </button>

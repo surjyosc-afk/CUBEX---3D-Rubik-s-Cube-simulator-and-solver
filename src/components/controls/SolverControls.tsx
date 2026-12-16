@@ -18,7 +18,6 @@ import { SpeedSelector } from './SpeedSelector';
 export const SolverControls: React.FC = () => {
   const {
     solverStatus,
-    solverStageLabel,
     solverError,
     currentSolution,
     solutionIndex,
@@ -79,16 +78,40 @@ export const SolverControls: React.FC = () => {
     !isAnimating &&
     (isPaused || solverStatus === 'stopped' || solverStatus === 'completed');
 
+  const dockStatus = (() => {
+    if (solverStatus === 'error' || !isCubeValid) {
+      return { label: 'ERROR', cls: 'bg-[#ED6666]/15 text-[#ED6666] border-[#ED6666]/35' };
+    }
+    if (solverStatus === 'calculating') {
+      return { label: 'CALCULATING', cls: 'bg-[#E7B45C]/15 text-[#E7B45C] border-[#E7B45C]/35' };
+    }
+    if (solverStatus === 'running') {
+      return { label: 'SOLVING', cls: 'bg-[#27C997]/15 text-[#27C997] border-[#27C997]/35' };
+    }
+    if (solverStatus === 'paused') {
+      return { label: 'PAUSED', cls: 'bg-[#E7B45C]/15 text-[#E7B45C] border-[#E7B45C]/35' };
+    }
+    if (isCubeSolved) {
+      return { label: 'SOLVED', cls: 'bg-[#22C98B]/15 text-[#22C98B] border-[#22C98B]/35' };
+    }
+    return { label: 'READY', cls: 'bg-[#111318] text-[#A0A5AF] border-[#272B33]' };
+  })();
+
+  const showProgressDetails = hasSolution || solverStatus === 'completed';
+
   return (
-    <div className="rounded-2xl bg-zinc-900/80 backdrop-blur-md border border-white/[0.08] p-3 lg:px-4 lg:py-3 shadow-xl space-y-2.5">
+    <section
+      aria-label="Automatic solver controls"
+      className="rounded-2xl bg-[#171A20] border border-[#272B33] p-3 sm:px-4 sm:py-3 space-y-2.5"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        {/* Primary AUTO SOLVE + playback controls */}
+        {/* Left: Primary Auto Solve & Playback Controls */}
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void startAutoSolve()}
             disabled={!canAutoSolve}
-            className="h-10 px-5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:from-zinc-800 disabled:to-zinc-800 disabled:text-zinc-500 text-zinc-950 font-bold text-xs tracking-wide uppercase flex items-center gap-2 shadow-lg shadow-emerald-950/40 transition-all active:scale-[0.98] cursor-pointer disabled:cursor-not-allowed"
+            className="h-10 px-4 sm:px-5 rounded-xl bg-[#27C997] hover:bg-[#2ED9A4] disabled:bg-[#111318] disabled:text-[#848B98] disabled:border disabled:border-[#272B33] text-[#0B0C0F] font-semibold text-sm flex items-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
           >
             {isCalculating ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -97,10 +120,10 @@ export const SolverControls: React.FC = () => {
             )}
             <span>
               {isCalculating
-                ? solverStageLabel
+                ? 'Calculating...'
                 : isCubeSolved && solverStatus === 'completed'
-                  ? 'SOLVED!'
-                  : 'AUTO SOLVE'}
+                  ? 'Solved'
+                  : 'Auto Solve'}
             </span>
           </button>
 
@@ -109,9 +132,9 @@ export const SolverControls: React.FC = () => {
               type="button"
               onClick={isRunning ? pauseSolver : resumeSolver}
               title={isRunning ? 'Pause (Space)' : 'Resume (Space)'}
-              className="h-10 px-3.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-white/10 text-xs font-semibold text-zinc-100 flex items-center gap-1.5 transition-all cursor-pointer"
+              className="h-10 px-3.5 rounded-xl bg-[#111318] hover:bg-[#1E222B] border border-[#272B33] text-xs font-semibold text-[#F4F5F7] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              {isRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              {isRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
               <span>{isRunning ? 'Pause' : 'Resume'}</span>
             </button>
           )}
@@ -121,7 +144,7 @@ export const SolverControls: React.FC = () => {
               type="button"
               onClick={stopSolver}
               title="Stop solver and keep current state"
-              className="h-10 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-xs font-semibold text-rose-200 flex items-center gap-1.5 transition-all cursor-pointer"
+              className="h-10 px-3 rounded-xl bg-[#ED6666]/15 hover:bg-[#ED6666]/25 border border-[#ED6666]/35 text-xs font-semibold text-[#ED6666] flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Square className="w-3.5 h-3.5" />
               <span>Stop</span>
@@ -134,20 +157,20 @@ export const SolverControls: React.FC = () => {
                 type="button"
                 onClick={restartSolver}
                 title="Restart from initial solve state"
-                className="h-10 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] text-xs font-medium text-zinc-200 flex items-center gap-1.5 transition-all cursor-pointer"
+                className="h-10 px-3 rounded-xl bg-[#111318] hover:bg-[#1E222B] border border-[#272B33] text-xs font-medium text-[#F4F5F7] flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Restart</span>
               </button>
 
-              <div className="flex items-center gap-1 bg-zinc-950/80 border border-white/[0.08] rounded-xl p-1">
+              <div className="inline-flex items-center gap-1 bg-[#111318] border border-[#272B33] rounded-xl p-1">
                 <button
                   type="button"
                   onClick={stepBackward}
                   disabled={!canStepBackward}
                   title="Step backward"
-                  className="h-8 w-8 rounded-lg hover:bg-zinc-800 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center text-zinc-200 cursor-pointer"
                   aria-label="Step backward"
+                  className="h-8 w-8 rounded-lg hover:bg-[#171A20] disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center text-[#F4F5F7] cursor-pointer"
                 >
                   <SkipBack className="w-3.5 h-3.5" />
                 </button>
@@ -156,8 +179,8 @@ export const SolverControls: React.FC = () => {
                   onClick={stepForward}
                   disabled={!canStepForward}
                   title="Step forward"
-                  className="h-8 w-8 rounded-lg hover:bg-zinc-800 disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center text-zinc-200 cursor-pointer"
                   aria-label="Step forward"
+                  className="h-8 w-8 rounded-lg hover:bg-[#171A20] disabled:opacity-30 disabled:pointer-events-none flex items-center justify-center text-[#F4F5F7] cursor-pointer"
                 >
                   <SkipForward className="w-3.5 h-3.5" />
                 </button>
@@ -166,68 +189,69 @@ export const SolverControls: React.FC = () => {
           )}
         </div>
 
-        {/* Speed Selector */}
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500 hidden md:inline">
-            Speed
+        {/* Right: Unified Status Pill + Speed Selector */}
+        <div className="flex flex-wrap items-center gap-2 ml-auto">
+          <span
+            className={`px-2 py-1 rounded-md text-[11px] font-mono font-semibold border ${dockStatus.cls}`}
+          >
+            {dockStatus.label}
           </span>
           <SpeedSelector />
         </div>
       </div>
 
-      {/* Solver error banner */}
       {solverStatus === 'error' && solverError && (
-        <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-xs text-rose-200">
+        <div className="rounded-xl bg-[#ED6666]/10 border border-[#ED6666]/30 px-3 py-2 text-xs text-[#ED6666]">
           {solverError}
         </div>
       )}
 
-      {/* Progress bar and telemetry */}
-      {(hasSolution || solverStatus === 'completed') && (
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-400">
+      {/* Expanded progress telemetry when solving or solved */}
+      {showProgressDetails && (
+        <div className="space-y-2 pt-1 border-t border-[#272B33]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-[#A0A5AF]">
             <div className="flex items-center gap-3">
               <span>
-                Moves:{' '}
-                <strong className="text-zinc-100">
+                Completed:{' '}
+                <strong className="text-[#F4F5F7]">
                   {completedCount}/{totalMoves}
                 </strong>
               </span>
               <span>
-                Remaining: <strong className="text-zinc-200">{remainingCount}</strong>
+                Remaining: <strong className="text-[#F4F5F7]">{remainingCount}</strong>
               </span>
-              {activeAnimation && (activeAnimation.mode === 'solver' || activeAnimation.mode === 'step') && (
-                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  Active: {activeAnimation.move}
-                </span>
-              )}
+              {activeAnimation &&
+                (activeAnimation.mode === 'solver' || activeAnimation.mode === 'step') && (
+                  <span className="px-1.5 py-0.5 rounded bg-[#27C997]/15 text-[#27C997] border border-[#27C997]/30">
+                    Active: {activeAnimation.move}
+                  </span>
+                )}
             </div>
 
             <div className="flex items-center gap-3">
               <span>
-                Elapsed: <strong className="text-zinc-200">{formatDurationPrecise(liveElapsedMs)}</strong>
+                Elapsed: <strong className="text-[#F4F5F7]">{formatDurationPrecise(liveElapsedMs)}</strong>
               </span>
               {remainingCount > 0 && (
-                <span>
-                  Est. left: <strong className="text-zinc-200">{formatDurationPrecise(estRemainingMs)}</strong>
+                <span className="hidden sm:inline">
+                  Est. left: <strong className="text-[#F4F5F7]">{formatDurationPrecise(estRemainingMs)}</strong>
                 </span>
               )}
-              <span>{selectedSpeed}x</span>
             </div>
           </div>
 
-          <div className="h-2 rounded-full bg-zinc-950 border border-white/[0.06] overflow-hidden">
+          <div className="h-2 rounded-full bg-[#111318] border border-[#272B33] overflow-hidden">
             <div
               className={`h-full transition-all duration-200 ${
-                solverStatus === 'completed' ? 'bg-emerald-400' : 'bg-teal-400'
+                solverStatus === 'completed' ? 'bg-[#22C98B]' : 'bg-[#27C997]'
               }`}
               style={{ width: `${progressPct}%` }}
             />
           </div>
 
           {solverStatus === 'completed' && lastSolveSummary && (
-            <div className="flex items-center gap-2 text-xs text-emerald-300 pt-0.5">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <div className="flex items-center gap-2 text-xs text-[#22C98B]">
+              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
                 <strong>SOLVED!</strong> Verified solved state in{' '}
                 <strong>{lastSolveSummary.moveCount}</strong> moves (
@@ -237,6 +261,6 @@ export const SolverControls: React.FC = () => {
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 };

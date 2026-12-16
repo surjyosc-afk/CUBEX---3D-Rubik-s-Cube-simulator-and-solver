@@ -2,16 +2,69 @@
 
 @layer base {
   :root {
+    --cubex-bg-primary: #0B0C0F;
+    --cubex-bg-secondary: #111318;
+    --cubex-bg-elevated: #171A20;
+    --cubex-border: #272B33;
+    --cubex-text-primary: #F4F5F7;
+    --cubex-text-secondary: #A0A5AF;
+    --cubex-text-muted: #848B98;
+    --cubex-accent: #27C997;
+    --cubex-success: #22C98B;
+    --cubex-warning: #E7B45C;
+    --cubex-error: #ED6666;
+
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--cubex-bg-primary);
+    color: var(--cubex-text-primary);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
 
   code, pre, .font-mono {
     font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid #27C997;
+    outline-offset: 2px;
+  }
 }
 
-/* Custom subtle scrollbars for dark graphite panels */
+/* Mobile landscape optimization (e.g., 844x390) */
+@media (max-height: 500px) and (min-width: 560px) and (orientation: landscape) {
+  .cubex-landscape-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1.15fr) minmax(260px, 0.85fr) !important;
+    gap: 0.75rem !important;
+    align-items: stretch !important;
+  }
+
+  .cubex-landscape-stage {
+    height: calc(100dvh - 5rem) !important;
+    min-height: 250px !important;
+  }
+}
+
+/* Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -27,5 +80,5 @@
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.26);
 }

@@ -1,47 +1,58 @@
-import React from 'react';
-import { History } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronDown, ChevronUp, History } from 'lucide-react';
 import { useCube } from '../../hooks/useCube';
 
 export const MoveHistory: React.FC = () => {
   const { moveHistory, redoHistory } = useCube();
+  const [open, setOpen] = useState(false);
 
   return (
     <section
-      className="rounded-2xl bg-zinc-950/75 border border-white/[0.08] p-3.5 space-y-2.5"
+      className="rounded-xl bg-[#171A20] border border-[#272B33] overflow-hidden"
       aria-label="Move history"
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <History className="w-3.5 h-3.5 text-zinc-400" />
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
-            Move History
-          </h3>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="w-full px-4 py-3 flex items-center justify-between gap-2 hover:bg-[#1E222B]/60 transition-colors cursor-pointer"
+      >
+        <div className="flex items-center gap-2">
+          <History className="w-4 h-4 text-[#A0A5AF]" aria-hidden="true" />
+          <h3 className="text-sm font-semibold text-[#F4F5F7]">Move History</h3>
         </div>
-        <span className="text-[11px] font-mono text-zinc-500">
-          {moveHistory.length} {moveHistory.length === 1 ? 'move' : 'moves'}
-          {redoHistory.length > 0 ? ` · ${redoHistory.length} redo` : ''}
-        </span>
-      </div>
+        <div className="flex items-center gap-2 text-xs font-mono text-[#848B98]">
+          <span>
+            {moveHistory.length}
+            {redoHistory.length > 0 ? ` · ${redoHistory.length} redo` : ''}
+          </span>
+          {open ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+        </div>
+      </button>
 
-      {moveHistory.length === 0 ? (
-        <p className="text-xs text-zinc-500">No moves recorded yet.</p>
-      ) : (
-        <div className="flex flex-wrap gap-1 max-h-32 overflow-y-auto pr-1">
-          {moveHistory.map((entry) => (
-            <span
-              key={entry.id}
-              title={`${entry.move} (${entry.source})`}
-              className={`px-1.5 py-0.5 rounded text-[11px] font-mono border ${
-                entry.source === 'scramble'
-                  ? 'bg-zinc-900/90 text-zinc-400 border-white/[0.06]'
-                  : entry.source === 'solver' || entry.source === 'step'
-                    ? 'bg-teal-500/10 text-teal-300 border-teal-500/20'
-                    : 'bg-zinc-800/80 text-zinc-100 border-white/10'
-              }`}
-            >
-              {entry.move}
-            </span>
-          ))}
+      {open && (
+        <div className="px-4 pb-4 pt-2 border-t border-[#272B33]">
+          {moveHistory.length === 0 ? (
+            <p className="text-xs text-[#848B98]">No moves recorded yet.</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
+              {moveHistory.map((entry) => (
+                <span
+                  key={entry.id}
+                  title={`${entry.move} (${entry.source})`}
+                  className={`px-2 py-0.5 rounded-md text-xs font-mono border ${
+                    entry.source === 'scramble'
+                      ? 'bg-[#111318] text-[#A0A5AF] border-[#272B33]'
+                      : entry.source === 'solver' || entry.source === 'step'
+                        ? 'bg-[#27C997]/15 text-[#27C997] border-[#27C997]/30'
+                        : 'bg-[#111318] text-[#F4F5F7] border-[#3A404D]'
+                  }`}
+                >
+                  {entry.move}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </section>
