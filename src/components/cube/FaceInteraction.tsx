@@ -146,7 +146,8 @@ export function useFaceInteraction(onDraggingChange: (dragging: boolean) => void
       if (
         !store.isCubeValid ||
         store.isScrambling ||
-        isBusySolverStatus(store.solverStatus)
+        isBusySolverStatus(store.solverStatus) ||
+        (store.solverStatus === 'paused' && store.activeAnimation !== null)
       ) {
         return;
       }

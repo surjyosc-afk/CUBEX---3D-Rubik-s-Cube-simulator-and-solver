@@ -67,7 +67,8 @@ export const ManualControls: React.FC = () => {
   const locked =
     !isCubeValid ||
     isScrambling ||
-    isBusySolverStatus(solverStatus);
+    isBusySolverStatus(solverStatus) ||
+    (solverStatus === 'paused' && isAnimating);
 
   const canUndo = !locked && !isAnimating && moveHistory.length > 0;
   const canRedo = !locked && !isAnimating && redoHistory.length > 0;

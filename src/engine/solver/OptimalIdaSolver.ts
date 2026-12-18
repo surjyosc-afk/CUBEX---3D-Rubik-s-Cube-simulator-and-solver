@@ -443,6 +443,8 @@ export function solveOptimalIda(
   const co = new Uint8Array(state.co);
   const edgeStates = new Uint8Array(initEdgeStates);
 
+  // Admissible HTM lower bound: max across 6 relaxed Pattern Databases
+  // (8! corner perm, 3^7 * C(8,4) corner twist + tetrad, and 4 disjoint 3-edge subproblems).
   const computeHeuristic = (
     cPerm: Uint8Array,
     cOri: Uint8Array,

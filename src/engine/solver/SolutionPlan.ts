@@ -2,6 +2,9 @@ import type { Move } from '../../utils/constants';
 import type { CubeState } from '../cube/CubeState';
 import type { SolutionAnalysis } from './SolverAdapter';
 
+/**
+ * Explicit 9-state solver session lifecycle finite state machine.
+ */
 export type SolverStatus =
   | 'idle'
   | 'calculating'
@@ -13,6 +16,10 @@ export type SolverStatus =
   | 'completed'
   | 'error';
 
+/**
+ * Immutable solution execution plan frozen once per Auto Solve session.
+ * The move array and initial snapshot never mutate during playback, pause, stop, or restart.
+ */
 export interface SolutionPlan {
   readonly sessionId: string;
   readonly initialState: CubeState;
@@ -32,7 +39,15 @@ const ALLOWED_SOLVER_TRANSITIONS: Record<SolverStatus, ReadonlySet<SolverStatus>
   ready: new Set<SolverStatus>(['running', 'paused', 'stopped', 'completed', 'error', 'idle']),
   running: new Set<SolverStatus>(['running', 'paused', 'stopped', 'completed', 'error', 'idle']),
   paused: new Set<SolverStatus>(['paused', 'running', 'stopped', 'completed', 'error', 'idle']),
-  stopped: new Set<SolverStatus>(['stopped', 'paused', 'ready', 'calculating', 'idle', 'error']),
+  stopped: new Set<SolverStatus>([
+    'stopped',
+    'paused',
+    'ready',
+    'calculating',
+    'completed',
+    'idle',
+    'error',
+  ]),
   completed: new Set<SolverStatus>(['completed', 'paused', 'ready', 'calculating', 'idle', 'error']),
   error: new Set<SolverStatus>(['error', 'calculating', 'idle']),
 };

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Keyboard, RotateCcw, Settings, X } from 'lucide-react';
 import { useSettingsStore } from '../../store/settingsStore';
 import { SpeedSelector } from '../controls/SpeedSelector';
@@ -36,6 +36,18 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   const setShowFaceLabels = useSettingsStore((s) => s.setShowFaceLabels);
   const reducedMotion = useSettingsStore((s) => s.reducedMotion);
   const setReducedMotion = useSettingsStore((s) => s.setReducedMotion);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 

@@ -68,6 +68,12 @@ export class SolverCancelledError extends Error {
   }
 }
 
+/**
+ * Singleton Web Worker RPC client managing asynchronous solve requests.
+ * Handles lazy worker initialization, per-request cancellation via `requestId`,
+ * independent main-thread solution verification before promise resolution,
+ * and automatic dynamic-import fallback in non-Worker environments (e.g., jsdom).
+ */
 export class SolverWorkerClient {
   private worker: Worker | null = null;
   private nextRequestId = 1;

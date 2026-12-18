@@ -18,6 +18,11 @@ export function useKeyboard() {
     const onKeyDown = (event: KeyboardEvent) => {
       if (isEditableElement(event.target)) return;
 
+      // Do not intercept cube hotkeys while a modal dialog (Settings, Stats, Tutorial, Onboarding) is open
+      if (event.key !== 'Escape' && document.querySelector('[role="dialog"]')) {
+        return;
+      }
+
       const store = useCubeStore.getState();
 
       // Ctrl/Cmd + Z => Undo; Ctrl/Cmd + Y (or Ctrl+Shift+Z) => Redo

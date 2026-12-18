@@ -583,7 +583,10 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
           nextSolveElapsed = Date.now() - state.solveStartedAt;
         }
 
-        if (queuedMove.mode === 'solver') {
+        if (
+          queuedMove.mode === 'solver' ||
+          (queuedMove.mode === 'step' && queuedMove.stepDirection !== 'backward')
+        ) {
           if (nextSolutionIndex >= plan.totalMoves) {
             if (solved && validation.valid) {
               assertTransition(state.solverStatus, 'completed', plan.sessionId);
@@ -597,7 +600,9 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
                 durationMs,
                 verified: true,
               };
-              settings.recordCompletedSolve(durationMs);
+              if (queuedMove.mode === 'solver') {
+                settings.recordCompletedSolve(durationMs);
+              }
               logSolveEvent({
                 type: 'session_complete',
                 sessionId: plan.sessionId,
@@ -618,7 +623,7 @@ export const useCubeStore = create<CubeStoreState>((set, get) => {
                 detail: nextSolverError,
               });
             }
-          } else if (state.solverStatus === 'running') {
+          } else if (queuedMove.mode === 'solver' && state.solverStatus === 'running') {
             // Strictly dispatch ONLY the single next move from the frozen solutionPlan
             nextActive = buildSolverMoveFromPlan(nextPlan, nextSolutionIndex);
             nextQueue = [];
